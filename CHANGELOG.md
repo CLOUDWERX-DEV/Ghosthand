@@ -8,6 +8,8 @@ All notable changes to Ghosthand are in this file. The format follows [Keep a Ch
 
 - **A revoke pauses a gate that is off.** With `"mode": "off"`, requests show the card again after `ghosthand revoke`, until you press "Resume always allow" on the card. Before, the next request went straight back in. A pause never outlives your login.
 
+- **`ghosthand arena`: 23 small games to test a hand on.** Targets, drags, sliders, menus, typing, shortcuts, puzzles, and traps such as a late popup or text that tells you to click the wrong thing. It's a page on this computer only. It keeps score itself, and the same seed gives the same game, so a person, an agent and the next version can be compared. `--script` lets the hands play alone, through the usual card. See `docs/arena.md`.
+
 ### Fixed
 
 - **The ring and tag far away from the pointer.** A keyboard-only run drew them where Ghosthand last put the mouse, up to 10 minutes ago. It can't know where the mouse is now, so it draws nothing. The ring also stops flying in from the top left corner at the start of a run.

@@ -1,6 +1,7 @@
 //! Ghosthand: a real hand on a real pointer and keyboard for coding agents, with a gate in front of them.
 mod actions;
 mod app;
+mod arena;
 mod config;
 mod daemon;
 mod dialog;
@@ -38,6 +39,7 @@ usage:
   ghosthand overlay                 run the overlay: the allow/deny card and the cursor tag (Quickshell; X11/GNOME use a dialog instead)
   ghosthand revoke                  take the pointer back now, from anywhere (bind it to a key)
   ghosthand status                  idle | asking | active | allowed | denied | timeout | revoked
+  ghosthand arena [--script]        small games that time a hand on the mouse and keyboard, with scores (--script: the hands alone play them)
   ghosthand mcp                     serve the tools to an agent over MCP (stdio)
   ghosthand skill [install [DIR|--all]]   print the agent skill, or install it (default DIR: ~/.claude/skills; --all: every agent skills folder that exists)
   ghosthand rules [install|remove|status] [FILE...]   the short rules block for an agent's global instructions file (print it, or keep it up to date in place)
@@ -113,6 +115,7 @@ fn run(args: &[String]) -> i32 {
         "skill" => doctor::skill(&args[1..]),
         "rules" => rules::run(&args[1..]),
         "session" => session_cmd(&args[1..]),
+        "arena" => arena::run(&args[1..]),
         "mcp" => mcp::serve(std::io::stdin().lock(), std::io::stdout(), mcp::Backend::real()),
         "daemon" => daemon::serve(std::time::Duration::from_secs(cfg.daemon_idle_seconds())),
         _ => {
