@@ -19,12 +19,26 @@ pub struct RealDevices {
     pending: Vec<(char, Made)>,
 }
 
+/// The pointer the compositor makes for us, tied to the output everything else is about.
+fn open_virtual(cfg: &Config) -> Result<crate::wl::VirtualPointer, String> {
+    if std::env::var_os("WAYLAND_DISPLAY").is_none() { return Err("not a Wayland session".into()) }
+    let name = output_info(cfg.output().as_deref())?.name;
+    crate::wl::VirtualPointer::open(Some(name.as_str()).filter(|n| !n.is_empty()))
+}
+
 impl RealDevices {
     pub fn new(cfg: Config) -> RealDevices { RealDevices { cfg, pending: Vec::new() } }
 
     fn start(&mut self, dev: char) {
         let cfg = self.cfg.clone();
         self.pending.push((dev, std::thread::spawn(move || -> Result<Box<dyn Sink + Send>, String> {
+            if dev == 'p' && cfg.pointer() != "uinput" {
+                match open_virtual(&cfg) {
+                    Ok(p) => return Ok(Box::new(p)),
+                    Err(e) if cfg.pointer() == "wayland" => return Err(format!("the compositor's own pointer: {e}")),
+                    Err(_) => {} // it has none: a device of our own does the same
+                }
+            }
             match DaemonSink::open(&cfg, dev) {
                 Some(Ok(s)) => Ok(Box::new(s)),
                 Some(Err(e)) => Err(e),

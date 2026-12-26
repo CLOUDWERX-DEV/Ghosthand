@@ -22,6 +22,9 @@ libc = "0.2"
 libloading = "0.8"
 base64 = "0.22"
 png = "0.18"
+wayland-client = "0.31"
+wayland-protocols = { version = "0.32", features = ["client", "unstable"] }
+wayland-protocols-wlr = { version = "0.3", features = ["client"] }
 
 [profile.release]
 lto = "thin"

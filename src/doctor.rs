@@ -84,7 +84,8 @@ fn session_label() -> String {
 pub fn checks(cfg: &Config) -> Vec<(String, bool, &'static str)> {
     let mut out = vec![("write access to /dev/uinput".to_string(), writable("/dev/uinput"), "see docs/setup.md: a udev rule and the input group")];
     let tools = screen::order();
-    out.push((format!("a screenshot tool ({})", tools.first().copied().unwrap_or("none")), !tools.is_empty() || cfg.screenshot_command().is_some(), "install grim (Wayland) or maim/scrot/ImageMagick (X11)"));
+    let direct = std::env::var_os("WAYLAND_DISPLAY").is_some() && crate::wl::capture(cfg.output().as_deref(), false).is_ok();
+    out.push((format!("a way to take screenshots ({})", if direct { "the compositor itself" } else { tools.first().copied().unwrap_or("none") }), direct || !tools.is_empty() || cfg.screenshot_command().is_some(), "install grim (Wayland) or maim/scrot/ImageMagick (X11)"));
     out.push((format!("the screen size ({})", geometry::detected()), true, ""));
     out.push((format!("keyboard layout ({})", layout::current().name), true, ""));
     out.push((format!("a clipboard for `paste` ({})", if keyboard::clipboard_tools().is_some() { "found" } else { "none: install wl-clipboard, xclip or xsel" }), true, ""));

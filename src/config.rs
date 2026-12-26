@@ -49,6 +49,8 @@ impl Config {
     pub fn paste_terminal(&self) -> bool { self.flag("paste_terminal", false) }
     pub fn daemon(&self) -> bool { self.flag("daemon", true) }
     pub fn daemon_idle_seconds(&self) -> u64 { self.number("daemon_idle_seconds").map(|n| n.max(0.0) as u64).unwrap_or(120) }
+    /// "auto" (default): the compositor's own virtual pointer where it has one, else a uinput device. Or force "wayland" or "uinput".
+    pub fn pointer(&self) -> String { self.string("pointer").unwrap_or_else(|| "auto".into()) }
     /// "quick" (default), "natural" or "instant": see `pointer::Pace`.
     pub fn speed(&self) -> String { self.string("speed").unwrap_or_else(|| "quick".into()) }
     pub fn type_delay_seconds(&self) -> f64 { self.number("type_delay_ms").unwrap_or(8.0).clamp(0.0, 500.0) / 1000.0 }

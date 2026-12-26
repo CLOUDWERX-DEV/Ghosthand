@@ -12,7 +12,8 @@ Ghosthand is built around niri, and that's the only desktop I've run it on for r
 | GNOME | `gnome-screenshot` | screenshot size | dialog (no layer-shell) |
 | X11 | `maim`, `scrot`, ImageMagick `import` | `xrandr` (whole desktop) | dialog |
 
-- **The pointer** (`/dev/uinput`) works on any of them. It's a normal mouse to the display server.
+- **Screenshots and the pointer go straight to the compositor** where it speaks the wlroots protocols (`wlr-screencopy`, `wlr-virtual-pointer`). Nothing has to be started or installed for those two; the tools in the table are what Ghosthand falls back to. A rotated screen uses the tools too.
+- **The pointer on `/dev/uinput`** works on any of them. It's a normal mouse to the display server.
 - **If a screenshot tool fails**, the next installed one is tried, and the error says what each one said. `spectacle` and `gnome-screenshot` can't take a region, so the full screen is cropped with ImageMagick or Pillow when you ask for one.
 - **If the size can't be detected**, Ghosthand falls back to the size of a screenshot. Set `GHOSTHAND_OUTPUT_SIZE` and `GHOSTHAND_SCALE` to skip detection.
 - **The scale** only matters for placing the cursor tag. Pointer positions don't depend on it.

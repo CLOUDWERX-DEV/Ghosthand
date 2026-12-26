@@ -131,7 +131,7 @@ fn env_override() -> Option<Info> {
 /// The name of the output everything here is about, as the compositor calls it. Never takes a screenshot to find out.
 pub fn detected_name() -> Option<String> {
     let wanted = crate::config::Config::load().output();
-    let info = env_override().or_else(|| detectors().into_iter().find_map(|(_, d)| d(wanted.as_deref()).ok()))?;
+    let info = env_override().or_else(|| crate::wl::info(wanted.as_deref()).ok()).or_else(|| detectors().into_iter().find_map(|(_, d)| d(wanted.as_deref()).ok()))?;
     Some(info.name).filter(|n| !n.is_empty() && n != "X11")
 }
 
@@ -139,6 +139,9 @@ pub fn detected_name() -> Option<String> {
 pub fn output_info(name: Option<&str>) -> Result<Info, String> {
     if let Some(i) = env_override() {
         return Ok(i);
+    }
+    if std::env::var_os("WAYLAND_DISPLAY").is_some() {
+        if let Ok(i) = crate::wl::info(name) { return Ok(i) } // no program to start; with several outputs and no name it says no
     }
     for (_label, detect) in detectors() {
         if let Ok(i) = detect(name) {

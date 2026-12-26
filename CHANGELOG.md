@@ -18,7 +18,8 @@ All notable changes to Ghosthand are in this file. The format follows [Keep a Ch
 ### Changed
 
 - **Clicks and drags are much faster.** The fixed pauses were most of every click. `"speed"` in the config is `quick` by default, `instant` jumps, and `natural` is the old timing.
-- Screenshots through grim are packed by Ghosthand itself: about 85 ms instead of 300 for a 2560x1600 screen.
+- **Screenshots come straight from the compositor** on niri, Hyprland, sway and other wlroots ones: about 60 ms for a finished 2560x1600 PNG and 30 for a part of it, where grim took over 300. grim isn't needed there any more, only as a fallback, and Ghosthand packs its picture itself.
+- **The mouse is the compositor's own virtual pointer** where there is one. It's ready at once and tied to the right monitor. `"pointer": "uinput"` in the config goes back to the device.
 - The logo generator (`examples/make_logo.rs`) is gone; the icon, banner and screenshot are plain files in `assets/`.
 
 

@@ -22,6 +22,7 @@ mod sessions;
 mod uinput;
 mod util;
 mod windows;
+mod wl;
 
 use std::os::unix::process::CommandExt;
 
