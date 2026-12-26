@@ -17,7 +17,7 @@ ghosthand live check                             which model it would use, wheth
 ghosthand live calibrate                         try picture sizes and ways to count, and say which suits the model best";
 const SCOPE: &str = "mouse and keyboard";
 /// What live mode never looks at unless `live_avoid` in the config says otherwise.
-const PRIVATE: [&str; 4] = ["keepass", "bitwarden", "1password", "proton-pass"];
+const PRIVATE: [&str; 5] = ["keepass", "bitwarden", "1password", "proton-pass", "keywerx"];
 
 struct Real { cfg: Config, svc: Services, model: Model }
 

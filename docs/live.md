@@ -28,7 +28,7 @@ How fast it goes is mostly up to the model. Ghosthand's own part, the picture an
 - It stops after 40 steps or 5 minutes, and when it does the same thing three times in a row.
 - If the spot it wants to click changed since it looked, it doesn't click. It looks again.
 - When it says it's done, it has to look once more and confirm.
-- It won't look while KeePass, Bitwarden, 1Password or Proton Pass is in front. `live_avoid` changes that list. It only knows which app has the focus, so a password manager that's visible next to it is still in the picture.
+- It won't look while KeePass, Bitwarden, 1Password, Proton Pass or Keywerx is in front. `live_avoid` changes that list. It only knows which app has the focus, so a password manager that's visible next to it is still in the picture.
 - `"live_careful": true` stops it before it clicks something named like delete, send or pay. It goes by the name the model gives the button, so see it as a help and not a lock.
 
 Text on the screen can try to talk a model into things. It's told to ignore that, but a small model may fall for it. Don't leave it alone with a mailbox.
@@ -48,4 +48,4 @@ In `~/.config/ghosthand/config.json`, all optional:
 | `live_steps` | `40` | The most looks for one task. |
 | `live_minutes` | `5` | The most time for one task. |
 | `live_careful` | `false` | Stop before names like delete, send or pay. |
-| `live_avoid` | the four above | Apps it doesn't look at when they're in front. |
+| `live_avoid` | the five above | Apps it doesn't look at when they're in front. |
