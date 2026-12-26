@@ -117,8 +117,8 @@ fn games(arena: &Arena, info: &Info) -> Result<(), i32> {
         let Some(list) = s["targets"].get(0).and_then(|t| actions(t, ratio)) else { if seen.turn != last { last = seen.turn; idle = Instant::now(); } continue };
         act(&list)?;
         // wait for the page to notice, so the same target isn't hit twice
-        let (before, hits) = (seen.state.to_string(), Instant::now());
-        while hits.elapsed() < Duration::from_millis(400) && look(arena).is_some_and(|n| n.state.to_string() == before) {
+        let (before, hits) = (seen.state.clone(), Instant::now());
+        while hits.elapsed() < Duration::from_millis(400) && look(arena).is_some_and(|n| n.state == before) {
             std::thread::sleep(Duration::from_millis(2));
         }
         last = seen.turn;
