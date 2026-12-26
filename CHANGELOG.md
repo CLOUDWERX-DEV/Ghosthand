@@ -10,6 +10,7 @@ All notable changes to Ghosthand are in this file. The format follows [Keep a Ch
 
 - **`ghosthand arena`: 23 small games to test a hand on.** Targets, drags, sliders, menus, typing, shortcuts, puzzles, and traps such as a late popup or text that tells you to click the wrong thing. It's a page on this computer only. It keeps score itself, and the same seed gives the same game, so a person, an agent and the next version can be compared. `--script` lets the hands play alone, through the usual card. See `docs/arena.md`.
 
+- **Live mode.** `ghosthand live "open the printer page"` lets a model on your own computer do a whole task. It looks, answers in short lines, and each one runs as it arrives. `live check` and `live calibrate` test a model without touching anything. Same card, same panic key. See `docs/live.md`.
 - **`settle`** waits until the screen stops changing, instead of an agent guessing `wait 0.8` after every click. About 0.15 seconds when nothing moves. Small things such as a caret or a clock don't hold it up.
 - **Look and act in one call.** The MCP `pointer` tool takes `look`: true and sends back a picture of the result once the screen has settled. Before, that was a second call every time.
 - **Smaller pictures, aimed in their own pixels.** `shot FILE width=1280` and the MCP `width` make a screenshot that's quicker for a model to read, and `in 1280 800` says the positions after it are in that picture. `in 1000 1000` suits models that count from 0 to 1000.

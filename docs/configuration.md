@@ -35,6 +35,10 @@
 
 `off` lets every request and session straight in. `ghosthand revoke` still stops what is running, and it also pauses `off`: a file called `paused` appears in `$XDG_RUNTIME_DIR/ghosthand/` and every request shows the card again. Press "Resume" on the pill that appears, or "Resume always allow" on the card, to go back, or delete the file. No Ghosthand command or MCP tool does it for you, so an agent can't undo your panic key with one. The runtime directory is emptied when you log out, so a pause ends there at the latest. The lock screen check applies in every mode.
 
+## Live mode
+
+The `live_*` keys choose the model and the limits of `ghosthand live`. They're listed in [live.md](live.md).
+
 ## Why the gate settings aren't an argument
 
 On purpose. If a program could pass `mode: off` when it asks, the gate would be useless. The overlay reads its own config and nobody else.
