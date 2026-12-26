@@ -96,6 +96,10 @@ Singleton {
     }
     readonly property bool isSessionAsk: detail.indexOf("session") === 0
 
+    // the pill: a session, or the reminder that always allow is paused
+    readonly property bool pillOn: sessionOn || paused
+    readonly property bool pillWarns: sessionEnding || !sessionOn
+
     function sessionScope(): string { return sess.scope; }
     function sessionWho(): string { return sess.who; }
     // the last minute: the pill turns amber so the end of a session is never a surprise

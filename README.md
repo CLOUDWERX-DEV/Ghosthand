@@ -27,7 +27,7 @@ The part I care about most is the gate. Before anything moves or types, a card s
 
 I got tired of agents that could write a whole UI but couldn't open a right-click menu on it. Screenshots tell you what's there. They can't tell you what happens when you hover or drag. So the agent has to be able to use the pointer, and I had to be able to trust that it only does that when I say so.
 
-How it works under the hood is simple. Ghosthand creates a virtual absolute pointer through `/dev/uinput`, so the display server sees a normal mouse. That's why it isn't tied to one compositor: no portals, no compositor plugins, no X11 libraries. The card and tag are a small Quickshell config (Wayland), or a plain zenity/yad/kdialog dialog where Quickshell can't run. Everything else is one small Rust binary.
+How it works under the hood is simple. Ghosthand uses the compositor's own virtual pointer where there is one, and makes one through `/dev/uinput` everywhere else, so apps see a normal mouse. That's why it isn't tied to one compositor: no portals, no compositor plugins, no X11 libraries. The card and tag are a small Quickshell config (Wayland), or a plain zenity/yad/kdialog dialog where Quickshell can't run. Everything else is one small Rust binary.
 
 ## What you get
 
@@ -35,15 +35,17 @@ How it works under the hood is simple. Ghosthand creates a virtual absolute poin
 - **A real keyboard.** Type text, press shortcuts (`ctrl+shift+t`), hold keys while you click, paste what can't be typed. It reads your actual keyboard layout (QWERTY, AZERTY, Dvorak, German and so on) so it types what it should. [Details](docs/keyboard.md).
 - **Knows where keys will land.** `focus` prints the focused window, so an agent can check before it types.
 - **A gate.** Allow, Allow for N minutes, or Deny, on a card with a countdown. Or one approval for a whole [session](#sessions-one-approval-for-a-stretch-of-work). Silence is a no. The card shows what will be typed, and allowing the mouse never allows the keyboard.
+- **Fast eyes.** On niri, Hyprland, sway and river a screenshot comes straight from the compositor in about 60 ms, and `settle` waits for the screen to stop moving instead of guessing.
+- **An arena.** `ghosthand arena` is 23 small games (targets, drags, menus, typing, puzzles, traps) that score you, your agent or a new version on the same seed. See [docs/arena.md](docs/arena.md).
 - **A visible tag and ring** that follow the cursor while an agent drives it (with the Quickshell overlay, see below).
 - **A panic key.** `ghosthand revoke` stops a running agent, ends any grant and closes the card. Bind it to a key.
-- **Screen coordinates that match screenshots.** You give it pixels from a `grim` screenshot and it handles the scale.
+- **Screen coordinates that match screenshots.** You give it pixels from a screenshot and it handles the scale. Models that read small pictures can ask for one and aim in that (`shot FILE width=1280`, then `in 1280 800`).
 - **Themeable.** The card, pill, ring and tag read their colours from an optional `~/.config/ghosthand/theme.json` and follow it live ([docs](docs/configuration.md#theming-the-overlay)).
 - **An agent skill**, so an agent can learn to use it from the shell with no MCP at all. `ghosthand skill install` drops it in place (`--all` for every agent you have). **Agent rules**: `ghosthand rules install` keeps a short block in your agents' global instructions files, so an agent is told to ask for one session instead of a card per call before it makes its first call ([docs](docs/agent-rules.md)).
 - **An MCP server** on the current spec (2026-07-28), and older clients still work. There's no tool to approve a request. That part's yours.
 - **A lock check.** It refuses to run while your session is locked, and if it can't tell, it counts as locked.
 - **Works where you are.** Screenshots and screen size are detected for niri, Hyprland, sway, X11 and the rest, see below.
-- **Fast.** One static-ish Rust binary (about 1 MB, four direct dependencies). Devices are kept alive by a background daemon, so after the first call a run starts in milliseconds instead of waiting a second for a new virtual device. See [the numbers](#how-fast-is-it).
+- **Fast.** One static-ish Rust binary (under 2 MB). Devices are kept alive by a background daemon, so after the first call a run starts in milliseconds instead of waiting a second for a new virtual device. See [the numbers](#how-fast-is-it).
 
 ## Where it works
 
@@ -67,7 +69,7 @@ Two parts, and they're independent: the **pointer** (uinput, works on anything) 
 
 ## Install
 
-You need a screenshot tool for your session (`grim` on Wayland, `maim`, `scrot` or ImageMagick on X11). For the card, either [Quickshell](https://quickshell.org) (Wayland with layer-shell) or one of `zenity`, `yad` or `kdialog`.
+You need a screenshot tool for your session (`grim` on Wayland, `maim`, `scrot` or ImageMagick on X11). niri, Hyprland, sway and river don't need one. For the card, either [Quickshell](https://quickshell.org) (Wayland with layer-shell) or one of `zenity`, `yad` or `kdialog`.
 
 ```sh
 # from source (Rust 1.74 or newer)
@@ -99,7 +101,7 @@ On Arch there's a [PKGBUILD](packaging/PKGBUILD) too.
 
 ## Use it
 
-Each action is one quoted argument. Coordinates are pixels in a `grim` screenshot.
+Each action is one quoted argument. Coordinates are pixels in a screenshot.
 
 ```sh
 ghosthand --who Claude --reason "Checking the bar menu" \

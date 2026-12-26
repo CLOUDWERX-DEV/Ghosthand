@@ -13,7 +13,7 @@ Variants {
         id: sc
         required property var modelData
         readonly property bool mine: Gate.outputName !== "" ? modelData.name === Gate.outputName : modelData === Quickshell.screens[0]
-        readonly property bool shown: mine && Gate.sessionOn
+        readonly property bool shown: mine && Gate.pillOn
         property bool aOn: false
         property bool bOn: false
         property bool front: true     // true: window a is the newest

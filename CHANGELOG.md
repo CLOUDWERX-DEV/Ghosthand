@@ -6,7 +6,7 @@ All notable changes to Ghosthand are in this file. The format follows [Keep a Ch
 
 ### Added
 
-- **A revoke pauses a gate that is off.** With `"mode": "off"`, requests show the card again after `ghosthand revoke`, until you press "Resume always allow" on the card. Before, the next request went straight back in. A pause never outlives your login.
+- **A revoke pauses a gate that is off.** With `"mode": "off"`, requests show the card again after `ghosthand revoke`, until you press "Resume" on the pill that says so, or on the card. Before, the next request went straight back in. A pause never outlives your login.
 
 - **`ghosthand arena`: 23 small games to test a hand on.** Targets, drags, sliders, menus, typing, shortcuts, puzzles, and traps such as a late popup or text that tells you to click the wrong thing. It's a page on this computer only. It keeps score itself, and the same seed gives the same game, so a person, an agent and the next version can be compared. `--script` lets the hands play alone, through the usual card. See `docs/arena.md`.
 
