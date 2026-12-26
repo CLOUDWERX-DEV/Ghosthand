@@ -49,6 +49,8 @@ impl Config {
     pub fn paste_terminal(&self) -> bool { self.flag("paste_terminal", false) }
     pub fn daemon(&self) -> bool { self.flag("daemon", true) }
     pub fn daemon_idle_seconds(&self) -> u64 { self.number("daemon_idle_seconds").map(|n| n.max(0.0) as u64).unwrap_or(120) }
+    /// "quick" (default), "natural" or "instant": see `pointer::Pace`.
+    pub fn speed(&self) -> String { self.string("speed").unwrap_or_else(|| "quick".into()) }
     pub fn type_delay_seconds(&self) -> f64 { self.number("type_delay_ms").unwrap_or(8.0).clamp(0.0, 500.0) / 1000.0 }
 
     /// "ask" (default), "notify" or "off".

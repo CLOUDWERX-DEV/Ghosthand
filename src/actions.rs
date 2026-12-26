@@ -252,7 +252,7 @@ pub fn run(step: &Step, ctx: &mut Ctx) -> Result<(), Stop> {
             let p = need(&mut ctx.pointer, "pointer")?;
             if let Some((x, y)) = at {
                 p.glide(*x, *y)?;
-                pause(0.2);
+                pause(p.pace.settle);
             }
             p.click(btn.code(), *times)?;
         }
@@ -261,19 +261,20 @@ pub fn run(step: &Step, ctx: &mut Ctx) -> Result<(), Stop> {
         Action::Drag { btn, from, to } => {
             let p = need(&mut ctx.pointer, "pointer")?;
             p.put(from.0, from.1)?;
-            pause(0.3);
+            let [before, pressed, end] = p.pace.drag;
+            pause(before);
             p.button(btn.code(), true)?;
-            pause(0.2);
-            p.glide((from.0 + to.0) / 2.0, (from.1 + to.1) / 2.0 + 20.0)?;
-            p.glide(to.0, to.1)?;
-            pause(0.4);
+            pause(pressed);
+            p.pull((from.0 + to.0) / 2.0, (from.1 + to.1) / 2.0 + 20.0)?;
+            p.pull(to.0, to.1)?;
+            pause(end);
             p.button(btn.code(), false)?;
         }
         Action::Scroll { notches, horizontal, at } => {
             let p = need(&mut ctx.pointer, "pointer")?;
             if let Some((x, y)) = at {
                 p.glide(*x, *y)?;
-                pause(0.2);
+                pause(p.pace.settle);
             }
             p.wheel(*notches, *horizontal)?;
         }
@@ -388,7 +389,7 @@ mod tests {
         crate::paths::use_temp_runtime_dir();
         let (p, k) = (Recorder::default(), Recorder::default());
         let info = Info { name: "X".into(), width: 100, height: 100, scale: 1.0 };
-        Rig { pointer: Pointer::new(Box::new(p.clone()), &info, None), keyboard: Keyboard::new(Box::new(k.clone()), lay(), 0.0), p, k, info }
+        Rig { pointer: Pointer::new(Box::new(p.clone()), &info, crate::pointer::Pace::QUICK, None), keyboard: Keyboard::new(Box::new(k.clone()), lay(), 0.0), p, k, info }
     }
 
     fn go(r: &mut Rig, raw: &str, check: &mut dyn FnMut() -> Result<(), Stop>) -> Result<Vec<String>, Stop> {

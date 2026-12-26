@@ -126,7 +126,7 @@ pub fn execute(who: &str, reason: &str, countdown: u32, raw: &[String], svc: &mu
         if actions::uses_pointer(&steps) {
             let (s, name, scale) = (stream.clone(), info.name.clone(), info.scale);
             let sink = svc.devices.pointer()?;
-            pointer = Some(Pointer::new(sink, &info, Some(Box::new(move |x, y| { let _ = scale; s.borrow_mut().pos(x, y, &name); }))));
+            pointer = Some(Pointer::new(sink, &info, crate::pointer::Pace::named(&cfg.speed()), Some(Box::new(move |x, y| { let _ = scale; s.borrow_mut().pos(x, y, &name); }))));
         } // keyboard only: the person may have moved the pointer since we last did, so say nothing rather than draw the ring in the wrong place
         if actions::uses_keyboard(&steps) {
             keyboard = Some(Keyboard::new(svc.devices.keyboard()?, lay.clone(), cfg.type_delay_seconds()));

@@ -17,6 +17,7 @@ All notable changes to Ghosthand are in this file. The format follows [Keep a Ch
 
 ### Changed
 
+- **Clicks and drags are much faster.** The fixed pauses were most of every click. `"speed"` in the config is `quick` by default, `instant` jumps, and `natural` is the old timing.
 - Screenshots through grim are packed by Ghosthand itself: about 85 ms instead of 300 for a 2560x1600 screen.
 - The logo generator (`examples/make_logo.rs`) is gone; the icon, banner and screenshot are plain files in `assets/`.
 

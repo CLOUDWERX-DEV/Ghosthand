@@ -20,7 +20,35 @@ pub fn read_last_at(path: &std::path::Path, at: f64) -> Option<(f64, f64)> {
     (at - t <= LAST_MAX_AGE).then_some((x, y))
 }
 
+/// How fast the hand works, in seconds: `speed` in the config. Apps need a moment to notice a hover, a press and a drag, so even
+/// `instant` keeps a few milliseconds of each.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Pace {
+    /// Steps of a glide, and the time each one takes. No steps means jump.
+    pub steps: u32,
+    pub step: f64,
+    /// After arriving, before the press or the wheel.
+    pub settle: f64,
+    /// How long a button stays down, and the gap between the clicks of a double click.
+    pub press: f64,
+    pub between: f64,
+    /// A drag: before the press, after it, and before letting go.
+    pub drag: [f64; 3],
+    pub notch: f64,
+}
+
+impl Pace {
+    pub const NATURAL: Pace = Pace { steps: 14, step: 0.012, settle: 0.2, press: 0.12, between: 0.08, drag: [0.3, 0.2, 0.4], notch: 0.05 };
+    pub const QUICK: Pace = Pace { steps: 6, step: 0.008, settle: 0.02, press: 0.03, between: 0.05, drag: [0.05, 0.05, 0.06], notch: 0.012 };
+    pub const INSTANT: Pace = Pace { steps: 0, step: 0.004, settle: 0.008, press: 0.016, between: 0.03, drag: [0.02, 0.02, 0.03], notch: 0.004 };
+
+    pub fn named(name: &str) -> Pace {
+        match name { "natural" => Pace::NATURAL, "instant" => Pace::INSTANT, _ => Pace::QUICK }
+    }
+}
+
 pub struct Pointer {
+    pub pace: Pace,
     sink: Box<dyn Sink>,
     w: f64,
     h: f64,
@@ -33,10 +61,10 @@ pub struct Pointer {
 }
 
 impl Pointer {
-    pub fn new(sink: Box<dyn Sink>, info: &Info, announce: Option<Box<dyn FnMut(f64, f64)>>) -> Pointer {
+    pub fn new(sink: Box<dyn Sink>, info: &Info, pace: Pace, announce: Option<Box<dyn FnMut(f64, f64)>>) -> Pointer {
         let last = read_last();
         Pointer {
-            sink, w: info.width as f64, h: info.height as f64, scale: info.scale,
+            pace, sink, w: info.width as f64, h: info.height as f64, scale: info.scale,
             x: last.map_or(0.0, |l| l.0), y: last.map_or(0.0, |l| l.1), known: last.is_some(), down: BTreeSet::new(), announce,
         }
     }
@@ -55,14 +83,23 @@ impl Pointer {
 
     /// Glide in small steps so hover follows. With no idea where the pointer is, jump: gliding from a corner would sweep across the screen.
     pub fn glide(&mut self, x: f64, y: f64) -> io::Result<()> {
-        if !self.known {
+        self.travel(x, y, self.pace.steps)
+    }
+
+    /// The moving part of a drag. It always takes a few steps: an app that sees the pointer jump doesn't start a drag at all.
+    pub fn pull(&mut self, x: f64, y: f64) -> io::Result<()> {
+        self.travel(x, y, self.pace.steps.max(4))
+    }
+
+    fn travel(&mut self, x: f64, y: f64, steps: u32) -> io::Result<()> {
+        if !self.known || steps == 0 {
             return self.put(x, y);
         }
-        let (x0, y0, steps) = (self.x, self.y, 14);
+        let (x0, y0) = (self.x, self.y);
         for i in 1..=steps {
             let t = i as f64 / steps as f64;
             self.put(x0 + (x - x0) * t, y0 + (y - y0) * t)?;
-            pause(0.012);
+            pause(self.pace.step);
         }
         Ok(())
     }
@@ -75,10 +112,10 @@ impl Pointer {
     pub fn click(&mut self, code: u16, times: u32) -> io::Result<()> {
         for i in 0..times {
             if i > 0 {
-                pause(0.08);
+                pause(self.pace.between);
             }
             self.button(code, true)?;
-            pause(0.12);
+            pause(self.pace.press);
             self.button(code, false)?;
         }
         Ok(())
@@ -91,7 +128,7 @@ impl Pointer {
         for _ in 0..count {
             let (hi, lo, sign) = if horizontal { (REL_HWHEEL_HI_RES, REL_HWHEEL, step) } else { (REL_WHEEL_HI_RES, REL_WHEEL, -step) };
             self.sink.send(&[(EV_REL, hi, 120 * sign), (EV_REL, lo, sign)])?;
-            pause(0.05);
+            pause(self.pace.notch);
         }
         Ok(())
     }
@@ -120,7 +157,7 @@ mod tests {
         let rec = Recorder::default();
         let seen = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
         let s2 = seen.clone();
-        let mut p = Pointer::new(Box::new(rec.clone()), &info(), Some(Box::new(move |x, y| s2.borrow_mut().push((x, y)))));
+        let mut p = Pointer::new(Box::new(rec.clone()), &info(), Pace::NATURAL, Some(Box::new(move |x, y| s2.borrow_mut().push((x, y)))));
         p.known = false;
         (p, rec, seen)
     }
@@ -143,6 +180,18 @@ mod tests {
         assert_eq!(rec.0.borrow().len(), 2);
         p.glide(110.0, 10.0).unwrap();
         assert_eq!(rec.0.borrow().len(), 2 + 14 * 2, "then it glides in 14 steps");
+    }
+
+    #[test]
+    fn instant_jumps_but_a_drag_still_moves() {
+        let (mut p, rec, _) = pointer();
+        p.pace = Pace::named("instant");
+        p.put(0.0, 0.0).unwrap();
+        p.glide(100.0, 0.0).unwrap();
+        assert_eq!(rec.0.borrow().len(), 2 * 2, "one jump");
+        p.pull(200.0, 0.0).unwrap();
+        assert_eq!(rec.0.borrow().len(), 2 * 2 + 4 * 2, "a drag in steps");
+        assert_eq!(Pace::named("bogus"), Pace::QUICK);
     }
 
     #[test]
