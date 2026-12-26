@@ -147,7 +147,9 @@ fn calibrate(model: &Model) -> i32 {
             let (ms, off) = (middle(tries.iter().map(|t| t.ms).collect()).unwrap_or(f64::MAX), middle(tries.iter().filter_map(|t| t.off).collect()));
             rows.push(json!({"live_width": width, "live_coordinates": if pixels { "pixels" } else { "1000" }, "hits": hits, "of": ROUNDS, "ms": ms.round(), "off_px": off.map(f64::round)}));
             eprintln!("{}", rows[rows.len() - 1]);
-            if best.map_or(true, |(h, t, ..)| hits > h || (hits == h && ms < t)) { best = Some((hits, ms, width, pixels)); }
+            // real buttons are smaller than these: a pixel closer is worth 15 ms
+            let cost = ms + 15.0 * off.unwrap_or(500.0);
+            if best.map_or(true, |(h, t, ..)| hits > h || (hits == h && cost < t)) { best = Some((hits, cost, width, pixels)); }
             if hits == 0 && width == 800 { break } // this way of counting isn't for this model
         }
     }
