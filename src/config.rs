@@ -28,6 +28,8 @@ impl Config {
         self.0.get(key).filter(|v| !v.is_null())
     }
 
+    pub fn value(&self, key: &str) -> Option<serde_json::Value> { self.get(key).filter(|v| !v.is_null()).cloned() }
+
     pub fn string(&self, key: &str) -> Option<String> {
         self.get(key).and_then(|v| v.as_str()).map(str::to_string).filter(|s| !s.is_empty())
     }

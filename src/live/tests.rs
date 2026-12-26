@@ -1,0 +1,109 @@
+use super::*;
+use std::collections::VecDeque;
+
+/// Plays the model and the desktop. `answers`: what the model writes, one per look.
+struct Fake { answers: VecDeque<&'static str>, acted: Vec<String>, asked: Vec<String>, sizes: Vec<(u32, u32)>, app: &'static str, looks: usize, moves_at: usize, sessions: usize, codes: VecDeque<i32> }
+
+fn fake(answers: &[&'static str]) -> Fake {
+    Fake { answers: answers.iter().copied().collect(), acted: vec![], asked: vec![], sizes: vec![], app: "editor", looks: 0, moves_at: 0, sessions: 99, codes: VecDeque::new() }
+}
+
+impl World for Fake {
+    fn look(&mut self) -> Result<Image, String> {
+        self.looks += 1;
+        Ok(Image { width: 1000, height: 500, rgb: vec![if self.looks == self.moves_at { 200 } else { 10 }; 1000 * 500 * 3] })
+    }
+    fn settle(&mut self) -> Result<(), String> { Ok(()) }
+    fn ask(&mut self, picture: &Image, text: &str, each: &mut dyn FnMut(&mut Self, &str) -> Result<bool, String>) -> Result<(), String> {
+        self.asked.push(text.into());
+        self.sizes.push((picture.width, picture.height));
+        for line in self.answers.pop_front().ok_or("no more answers")?.lines() { if !each(self, line)? { break } }
+        Ok(())
+    }
+    fn act(&mut self, actions: &[String]) -> Outcome {
+        self.acted.extend_from_slice(actions);
+        let code = self.codes.pop_front().unwrap_or(0);
+        Outcome { code, message: if code == 0 { String::new() } else { "no such key".into() }, ..Default::default() }
+    }
+    fn app(&mut self) -> String { self.app.into() }
+    fn allowed(&mut self) -> bool { self.sessions = self.sessions.saturating_sub(1); self.sessions > 0 }
+    fn say(&mut self, _: &str) {}
+    fn picture(&self) -> (u32, bool) { (500, false) }
+}
+
+fn limits() -> Limits { Limits { steps: 10, seconds: 60.0, careful: false, avoid: vec!["keepass".into()] } }
+
+#[test]
+fn a_task_runs_to_a_done_that_was_checked() {
+    let mut f = fake(&["click Name @ 500,500\ntype Ty\nkey Return", "done saved", "done saved it"]);
+    let o = run("save the name", &limits(), &mut f);
+    assert_eq!((o.code, f.acted), (0, vec!["click 500 250".to_string(), "type Ty".into(), "key Return".into()]));
+    assert_eq!(f.sizes[0], (500, 250));
+    assert!(f.asked[1].contains("1. click Name @ 500,500\n2. type Ty"));
+    assert!(f.asked[2].contains("You said it's done (saved)"));
+}
+
+#[test]
+fn a_done_that_was_wrong_goes_on() {
+    let mut f = fake(&["done", "click Ok @ 1,1", "done", "done"]);
+    assert_eq!(run("t", &limits(), &mut f).code, 0);
+    assert_eq!(f.acted, ["click 1 1"]);
+}
+
+#[test]
+fn zoom_shows_a_part_once_and_counts_within_it() {
+    let mut f = fake(&["zoom @ 1000,1000", "click x @ 0,0", "done", "done"]);
+    run("t", &limits(), &mut f);
+    assert_eq!(f.acted, ["click 600 300"]);
+    assert_eq!(f.sizes, [(500, 250), (400, 200), (500, 250), (500, 250)]);
+}
+
+#[test]
+fn a_target_that_moved_is_not_clicked() {
+    let mut f = fake(&["click x @ 500,500", "done", "done"]);
+    f.moves_at = 2;
+    run("t", &limits(), &mut f);
+    assert!(f.acted.is_empty() && f.asked[1].contains("held back"));
+}
+
+#[test]
+fn it_stops_by_itself() {
+    let stop = |f: &mut Fake, l: Limits| { let o = run("t", &l, f); (o.code, o.message) };
+    assert!(stop(&mut fake(&["click a @ 1,1"; 9]), limits()).1.contains("3 times in a row"));
+    assert!(stop(&mut fake(&["I think I should click"; 9]), limits()).1.contains("doesn't answer in commands"));
+    assert!(stop(&mut fake(&["", "", "", ""]), limits()).1.contains("doesn't answer in commands"));
+    assert!(stop(&mut fake(&["wait"; 9]), Limits { steps: 2, ..limits() }).1.contains("all its steps"));
+    assert!(stop(&mut fake(&["stuck no printer"]), limits()).1.contains("no printer"));
+    assert!(stop(&mut fake(&["wait"; 9]), Limits { seconds: -1.0, ..limits() }).1.contains("out of time"));
+    let mut private = fake(&["click a @ 1,1"]);
+    private.app = "org.KeePassXC";
+    assert!(stop(&mut private, limits()).1.contains("doesn't look at that"));
+    assert_eq!((private.looks, private.acted.len()), (0, 0));
+}
+
+#[test]
+fn a_revoke_or_an_ended_session_stops_it_between_two_lines() {
+    let mut f = fake(&["click a @ 1,1\nclick b @ 9,9"]);
+    f.codes = [crate::gate::EXIT_REVOKED].into();
+    assert_eq!(run("t", &limits(), &mut f).code, EXIT_REVOKED);
+    assert_eq!(f.acted.len(), 1);
+    let mut g = fake(&["click a @ 1,1\nclick b @ 9,9"]);
+    g.sessions = 3; // one for the look, one for the first click, then it's gone
+    assert_eq!(run("t", &limits(), &mut g).code, EXIT_REVOKED);
+    assert_eq!(g.acted.len(), 1);
+}
+
+#[test]
+fn careful_leaves_the_buttons_that_count_to_the_person() {
+    let mut f = fake(&["click Send @ 5,5"]);
+    assert!(run("t", &Limits { careful: true, ..limits() }, &mut f).message.contains("that one is yours"));
+    assert!(f.acted.is_empty());
+}
+
+#[test]
+fn a_step_that_fails_is_told_to_the_model() {
+    let mut f = fake(&["key hyper+q", "done", "done"]);
+    f.codes = [crate::gate::EXIT_USAGE].into();
+    assert_eq!(run("t", &limits(), &mut f).code, 0);
+    assert!(f.asked[1].contains("(failed: no such key)"));
+}

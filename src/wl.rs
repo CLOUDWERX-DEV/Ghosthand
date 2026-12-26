@@ -175,7 +175,7 @@ impl Wayland {
         let shm: WlShm = self.globals.bind(&qh, 1..=1, ()).map_err(|e| e.to_string())?;
         let len = shape.3 as usize * shape.2 as usize;
         let (fd, data) = unsafe {
-            let raw = libc::memfd_create(c"ghosthand".as_ptr(), libc::MFD_CLOEXEC);
+            let raw = libc::memfd_create(b"ghosthand\0".as_ptr().cast(), libc::MFD_CLOEXEC);
             if raw < 0 { return Err(std::io::Error::last_os_error().to_string()) }
             let fd = OwnedFd::from_raw_fd(raw);
             if libc::ftruncate(raw, len as i64) < 0 { return Err(std::io::Error::last_os_error().to_string()) }

@@ -84,6 +84,14 @@ pub fn direct() -> Result<Image, String> {
     })
 }
 
+/// The screen as a picture, whatever way of looking works here.
+pub fn picture() -> Result<Image, String> {
+    if Config::load().screenshot_command().is_none() {
+        if let Ok(image) = direct() { return Ok(image) }
+    }
+    Image::from_png(&screenshot_bytes(None, None)?)
+}
+
 /// The part and size that was asked for, as a PNG.
 fn finish(image: Image, region: Option<Region>, width: Option<u32>) -> Result<Vec<u8>, String> {
     let part = match region { Some(r) => image.crop(r)?, None => image };
