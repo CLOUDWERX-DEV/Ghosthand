@@ -40,17 +40,19 @@ ghosthand --who Claude --reason "Opening the bar's right-click menu to check it"
   'info' 'shot /tmp/before.png'
 # read /tmp/before.png, find the target, then:
 ghosthand --who Claude --reason "Opening the bar's right-click menu to check it" \
-  'move 800 26' 'wait 0.4' 'rclick' 'wait 0.8' 'shot /tmp/after.png'
+  'rclick 800 26' 'settle' 'shot /tmp/after.png'
 ```
 
 Typing works the same way:
 
 ```sh
 ghosthand --who Claude --reason "Searching the launcher for the settings app" \
-  'key super+space' 'wait 0.5' 'focus' 'type settings' 'wait 0.4' 'shot /tmp/search.png'
+  'key super+space' 'settle' 'focus' 'type settings' 'settle' 'shot /tmp/search.png'
 ```
 
-Screenshots, `info`, `focus` and `wait` need no approval. Anything that moves the mouse or presses a key asks.
+Put a whole step in one call like that. Each call you save is a round trip through you, and that's where nearly all the time goes: the hands take milliseconds.
+
+Screenshots, `info`, `focus`, `settle` and `wait` need no approval. Anything that moves the mouse or presses a key asks.
 
 ## Before the first use
 
@@ -83,7 +85,9 @@ Each action is **one quoted argument**. Several in one call run in order.
 | `scroll N [X Y]` | wheel notches: positive scrolls the content **down**, negative up |
 | `hscroll N [X Y]` | sideways wheel |
 | `wait SECONDS` | sleep (animations, menus opening). A revoke still interrupts it |
-| `shot FILE [X Y W H]` | screenshot of the screen, or of a region |
+| `settle [SECONDS]` | wait until the screen stops changing, at most 3 seconds (or SECONDS, up to 60). Prints `{"settled":true,"ms":140}`; `false` means it was still moving (a video), `null` that it can't look here and waited a fixed moment |
+| `shot FILE [X Y W H] [width=N]` | screenshot of the screen, or of a region. `width=1280` makes it that wide: quicker for you to read |
+| `in W H` | positions after this are in a picture of W by H. After `shot F width=1280` on a 2560x1600 screen, start with `in 1280 800`. `in 1000 1000` takes positions from 0 to 1000 |
 | `pos` | print the pointer position |
 | `info` | print the output's name, size and scale |
 | `focus` | print the focused window as JSON (`app`, `title`), or `null` if the desktop can't say |
@@ -126,14 +130,14 @@ Keys go to whatever window has focus, so **click the field first**, then `focus`
 
 ## Technique that works
 
-- **`move` then act.** `move X Y`, `wait 0.3`, then `click`. Many widgets only react after a hover.
-- **Wait for UI.** After anything that opens or animates something, `wait 0.5` to `1` before the next action or screenshot.
-- **Menus.** `rclick`, `wait 0.8`, `shot`, read the menu, then `move` onto the item and `click`. Menus close if the pointer leaves, so glide, don't jump.
-- **Drag and drop.** Use `drag X1 Y1 X2 Y2`, then `wait 0.5` and a screenshot. Some apps need the long form: `move X1 Y1`, `down`, `wait 0.2`, `move XM YM`, `move X2 Y2`, `wait 0.3`, `up`.
+- **Just click.** `click X Y` goes there, lets the target see the hover, and presses. If a widget needs a longer hover first, use `move X Y`, `settle`, then `click`.
+- **Wait for UI.** After anything that opens or animates something, use `settle` before the next action or screenshot. It takes about 0.15 seconds when nothing moves and as long as it has to when something does. It can't see that a page is still waiting for the network: for that, `wait` or look again.
+- **Menus.** `rclick`, `settle`, `shot`, read the menu, then `move` onto the item and `click`. Menus close if the pointer leaves, so glide, don't jump.
+- **Drag and drop.** Use `drag X1 Y1 X2 Y2`, then `settle` and a screenshot. Some apps need the long form: `move X1 Y1`, `down`, `wait 0.2`, `move XM YM`, `move X2 Y2`, `wait 0.3`, `up`.
 - **Scrolling a list.** `scroll 3 X Y` over the list. Take a screenshot after each scroll rather than scrolling a lot at once.
 - **Small targets.** Take a region screenshot of the area first and aim at the centre of the target.
 - **Check before you type.** `click` the field, `shot` to see the caret, `type`, then `shot` again.
-- **Speed.** The first call after a pause takes about a second (a background process makes the virtual devices once). Calls after that start in milliseconds, so several short calls cost almost nothing more than one long one.
+- **Speed.** The mouse is there at once on niri, Hyprland, sway and river. The keyboard takes about a second the first time after a pause (a background process makes the device once), then milliseconds.
 - **Keep runs short.** A call of a handful of actions is easier for the user to supervise than a long script.
 
 ## The gate: how to behave
@@ -170,7 +174,7 @@ The user is watching. A card shows your `--who` and `--reason`, then a tag and r
 - `no write access to /dev/uinput`: the user needs the udev rule and the `input` group (`docs/setup.md` in the repo). Tell them; don't try `sudo`.
 - Exit 5: the overlay isn't running and there's no dialog tool. `ghosthand doctor` shows which.
 - The click lands in the wrong place: re-take a screenshot, compare its size to `ghosthand info`, and recompute. Don't just offset.
-- Nothing happens on click: you probably need a `move` and a short `wait` first so the target sees the hover.
+- Nothing happens on click: try `move`, `settle`, then `click`, so the target sees the hover for longer. If an app still misses things, the user can set `"speed": "natural"` in the config.
 
 ## Keeping this current
 

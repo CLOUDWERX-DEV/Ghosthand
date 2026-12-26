@@ -18,6 +18,7 @@ mod pointer;
 mod rules;
 mod screen;
 mod session;
+mod settle;
 mod sessions;
 mod uinput;
 mod util;
@@ -61,7 +62,9 @@ actions (coordinates are SCREENSHOT PIXELS of the output, the ones `grim` writes
   drag X1 Y1 X2 Y2     press at 1, glide to 2, release     rdrag X1 Y1 X2 Y2  the same with the right button
   scroll N [X Y]       wheel: N notches, positive scrolls the content down, negative up       hscroll N [X Y]  sideways
   wait SECONDS         sleep (animations, panels opening); a revoke still stops it
-  shot FILE [X Y W H]  screenshot of the output, or of that region
+  settle [SECONDS]     wait until the screen stops changing (at most 3 seconds, or SECONDS)
+  shot FILE [X Y W H] [width=N]  screenshot of the output, or of that region, made N pixels wide
+  in W H               the coordinates after this are in a picture of W by H (in 1280 800 for a shot with width=1280)
   pos                  print where the pointer is (screenshot pixels)
   info                 print the output's name, size and scale as JSON
   focus                print the focused window as JSON (where keys will land)

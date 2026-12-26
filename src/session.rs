@@ -73,7 +73,7 @@ pub struct Services {
 
 /// Run the actions. The outcome's code is the exit code (0 done, see gate.rs for the rest).
 pub fn execute(who: &str, reason: &str, countdown: u32, raw: &[String], svc: &mut Services, cfg: &Config, lay: &Layout) -> Outcome {
-    let steps = match actions::parse_all(raw, lay, cfg) {
+    let mut steps = match actions::parse_all(raw, lay, cfg) {
         Ok(s) => s,
         Err(e) => return fail(EXIT_USAGE, e),
     };
@@ -81,6 +81,7 @@ pub fn execute(who: &str, reason: &str, countdown: u32, raw: &[String], svc: &mu
         Ok(i) => i,
         Err(e) => return fail(EXIT_FAILED, format!("couldn't read the screen: {e}")),
     };
+    actions::to_screen(&mut steps, &info);
     let mut out = Vec::new();
     let revoked = &svc.revoked;
     let mut check = || if revoked() { Err(Stop::Revoked) } else { Ok(()) };
@@ -129,7 +130,7 @@ pub fn execute(who: &str, reason: &str, countdown: u32, raw: &[String], svc: &mu
             pointer = Some(Pointer::new(sink, &info, crate::pointer::Pace::named(&cfg.speed()), Some(Box::new(move |x, y| { let _ = scale; s.borrow_mut().pos(x, y, &name); }))));
         } // keyboard only: the person may have moved the pointer since we last did, so say nothing rather than draw the ring in the wrong place
         if actions::uses_keyboard(&steps) {
-            keyboard = Some(Keyboard::new(svc.devices.keyboard()?, lay.clone(), cfg.type_delay_seconds()));
+            keyboard = Some(Keyboard::new(svc.devices.keyboard()?, lay.clone(), crate::keyboard::Touch::of(cfg)));
         }
         for s in &steps {
             let mut ctx = Ctx { pointer: pointer.as_mut(), keyboard: keyboard.as_mut(), info: &info, out: &mut out, check: &mut check, cfg };

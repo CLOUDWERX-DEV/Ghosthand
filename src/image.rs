@@ -41,6 +41,48 @@ impl Image {
         Ok(Image { width: w as u32, height: h as u32, rgb: body.to_vec() })
     }
 
+    /// A PNG, for the tools that only write those.
+    pub fn from_png(data: &[u8]) -> Result<Image, String> {
+        let mut decoder = png::Decoder::new(std::io::Cursor::new(data));
+        decoder.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16);
+        let mut reader = decoder.read_info().map_err(|e| e.to_string())?;
+        let mut buf = vec![0; reader.output_buffer_size().ok_or("the picture is too big")?];
+        let info = reader.next_frame(&mut buf).map_err(|e| e.to_string())?;
+        let pixels = &buf[..info.buffer_size()];
+        let rgb = match info.color_type {
+            png::ColorType::Rgb => pixels.to_vec(),
+            png::ColorType::Rgba => pixels.chunks_exact(4).flat_map(|p| [p[0], p[1], p[2]]).collect(),
+            png::ColorType::Grayscale => pixels.iter().flat_map(|p| [*p; 3]).collect(),
+            png::ColorType::GrayscaleAlpha => pixels.chunks_exact(2).flat_map(|p| [p[0]; 3]).collect(),
+            other => return Err(format!("a PNG of a kind Ghosthand doesn't read ({other:?})")),
+        };
+        Ok(Image { width: info.width, height: info.height, rgb })
+    }
+
+    /// Smaller, `width` pixels across, every pixel the average of what it covers. A picture that is already small enough stays as it is.
+    pub fn shrink(self, width: u32) -> Image {
+        if width == 0 || width >= self.width { return self }
+        let (w, h) = (self.width as usize, self.height as usize);
+        let (nw, nh) = (width as usize, ((h * width as usize + w / 2) / w).max(1));
+        let span = |i: usize, new: usize, old: usize| (i * old / new, ((i + 1) * old).div_ceil(new).min(old));
+        let columns: Vec<(usize, usize)> = (0..nw).map(|x| span(x, nw, w)).collect();
+        let mut rgb = Vec::with_capacity(nw * nh * 3);
+        for y in 0..nh {
+            let (top, bottom) = span(y, nh, h);
+            for (left, right) in &columns {
+                let mut sum = [0u32; 3];
+                for row in top..bottom {
+                    for p in self.rgb[(row * w + left) * 3..(row * w + right) * 3].chunks_exact(3) {
+                        for (s, v) in sum.iter_mut().zip(p) { *s += u32::from(*v); }
+                    }
+                }
+                let n = ((bottom - top) * (right - left)) as u32;
+                rgb.extend(sum.map(|s| ((s + n / 2) / n) as u8));
+            }
+        }
+        Image { width: nw as u32, height: nh as u32, rgb }
+    }
+
     /// The part inside `region` (x, y, width, height). What hangs over the edge is left out.
     pub fn crop(&self, [x, y, w, h]: Region) -> Result<Image, String> {
         let (iw, ih) = (i64::from(self.width), i64::from(self.height));
@@ -116,5 +158,17 @@ mod tests {
         let mut back = vec![0; 48];
         reader.next_frame(&mut back).unwrap();
         assert_eq!(back, sample().rgb);
+        assert_eq!(Image::from_png(&data).unwrap(), sample());
+        assert!(Image::from_png(b"nope").is_err());
+    }
+
+    #[test]
+    fn shrinking_averages_and_never_enlarges() {
+        let s = sample().shrink(2);
+        assert_eq!((s.width, s.height), (2, 2));
+        assert_eq!(s.rgb[..3], [8, 9, 10], "the average of pixels 0, 1, 4 and 5");
+        assert_eq!(sample().shrink(9), sample());
+        let odd = Image { width: 5, height: 3, rgb: vec![7; 45] }.shrink(2);
+        assert_eq!((odd.width, odd.height, odd.rgb), (2, 1, vec![7; 6]));
     }
 }

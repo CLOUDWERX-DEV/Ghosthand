@@ -91,7 +91,7 @@ pub fn from_wlr_randr(name: Option<&str>, json: &str) -> Result<Info, String> {
 
 /// The size of a screenshot: always right for the pixels, but the scale is a guess (1, or GHOSTHAND_SCALE).
 pub fn from_screenshot() -> Result<Info, String> {
-    let png = crate::screen::screenshot_bytes(None)?;
+    let png = crate::screen::screenshot_bytes(None, None)?;
     let (w, h) = crate::screen::png_size(&png).ok_or("couldn't tell the screen size: set GHOSTHAND_OUTPUT_SIZE and GHOSTHAND_SCALE")?;
     Ok(Info { name: String::new(), width: w as i64, height: h as i64, scale: std::env::var("GHOSTHAND_SCALE").ok().and_then(|s| s.parse().ok()).unwrap_or(1.0) })
 }

@@ -66,16 +66,32 @@ pub fn parse_combo(combo: &str, lay: &Layout) -> Result<Vec<u16>, String> {
     Ok(out)
 }
 
+/// How fast keys go, in seconds: between the keys of a chord, how long one is held, how long a typed character is held, and after each.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Touch { pub step: f64, pub hold: f64, pub tap: f64, pub after: f64 }
+
+impl Touch {
+    /// By the config's `speed`; `type_delay_ms`, when it's there, says how long to wait after each key.
+    pub fn of(cfg: &crate::config::Config) -> Touch {
+        let t = match cfg.speed().as_str() {
+            "natural" => Touch { step: 0.01, hold: 0.04, tap: 0.006, after: 0.008 },
+            "instant" => Touch { step: 0.001, hold: 0.008, tap: 0.001, after: 0.001 },
+            _ => Touch { step: 0.002, hold: 0.016, tap: 0.002, after: 0.002 },
+        };
+        Touch { after: cfg.type_delay_seconds().unwrap_or(t.after), ..t }
+    }
+}
+
 pub struct Keyboard {
     sink: Box<dyn Sink>,
     pub layout: Layout,
-    delay: f64,
+    touch: Touch,
     down: Vec<u16>,
 }
 
 impl Keyboard {
-    pub fn new(sink: Box<dyn Sink>, layout: Layout, delay: f64) -> Keyboard {
-        Keyboard { sink, layout, delay, down: Vec::new() }
+    pub fn new(sink: Box<dyn Sink>, layout: Layout, touch: Touch) -> Keyboard {
+        Keyboard { sink, layout, touch, down: Vec::new() }
     }
 
     fn press(&mut self, code: u16) -> Result<(), Stop> {
@@ -94,18 +110,18 @@ impl Keyboard {
     pub fn tap(&mut self, codes: &[u16], hold: f64) -> Result<(), Stop> {
         for c in codes {
             self.press(*c)?;
-            pause(0.01);
+            pause(self.touch.step);
         }
         pause(hold);
         for c in codes.iter().rev() {
             self.release(*c)?;
         }
-        pause(self.delay);
+        pause(self.touch.after);
         Ok(())
     }
 
     pub fn key(&mut self, codes: &[u16]) -> Result<(), Stop> {
-        self.tap(codes, 0.04)
+        self.tap(codes, self.touch.hold)
     }
 
     pub fn hold(&mut self, codes: &[u16], down: bool) -> Result<(), Stop> {
@@ -125,12 +141,11 @@ impl Keyboard {
             let (code, mods) = self.layout.find(ch).ok_or_else(|| Stop::Failed(format!("can't type '{ch}'")))?;
             let mut codes: Vec<u16> = [(KEY_LEFTSHIFT, layout::SHIFT), (KEY_RIGHTALT, layout::ALTGR)].iter().filter(|(_, b)| mods & b != 0).map(|(c, _)| *c).collect();
             codes.push(code);
-            self.tap(&codes, 0.006)?;
+            self.tap(&codes, self.touch.tap)?;
             if i % 24 == 23 {
                 check()?; // a revoke stops typing within a couple of dozen characters
             }
         }
-        pause(0.05);
         Ok(())
     }
 
@@ -194,7 +209,7 @@ mod tests {
     fn kb() -> (Keyboard, Recorder) {
         crate::util::FAST.store(true, Ordering::Relaxed);
         let rec = Recorder::default();
-        (Keyboard::new(Box::new(rec.clone()), layout::us(), 0.0), rec)
+        (Keyboard::new(Box::new(rec.clone()), layout::us(), Touch::of(&crate::config::Config::default())), rec)
     }
 
     fn events(rec: &Recorder) -> Vec<(u16, i32)> {

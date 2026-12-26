@@ -13,7 +13,7 @@ use crate::util::{pause, Check, Stop, now};
 pub const POINTER: &[&str] = &["jump", "move", "click", "dclick", "rclick", "mclick", "down", "up", "rdown", "rup", "drag", "rdrag", "scroll", "hscroll", "pos"];
 pub const KEYBOARD: &[&str] = &["key", "keydown", "keyup", "type", "paste"];
 /// These touch nothing, so they need no approval.
-pub const NO_INPUT: &[&str] = &["shot", "wait", "info", "focus"];
+pub const NO_INPUT: &[&str] = &["shot", "wait", "settle", "in", "info", "focus"];
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Btn { Left, Right, Middle }
@@ -34,7 +34,11 @@ pub enum Action {
     Drag { btn: Btn, from: (f64, f64), to: (f64, f64) },
     Scroll { notches: f64, horizontal: bool, at: At },
     Wait(f64),
-    Shot { file: String, region: Option<[i64; 4]> },
+    /// Wait until the screen stops changing, at most this many seconds.
+    Settle(f64),
+    /// What follows is aimed in a picture of this size.
+    In(f64, f64),
+    Shot { file: String, region: Option<[i64; 4]>, width: Option<u32> },
     Pos,
     Info,
     Focus,
@@ -134,14 +138,29 @@ pub fn parse(raw: &str, lay: &Layout, cfg: &Config) -> Result<Step, String> {
             [s] if *s >= 0.0 => Action::Wait(*s),
             _ => return Err("wait needs a number of seconds".into()),
         },
+        "settle" => match nums()?.as_slice() {
+            [] => Action::Settle(3.0),
+            [s] if *s > 0.0 && *s <= 60.0 => Action::Settle(*s),
+            _ => return Err("settle takes the most seconds to wait (up to 60), or nothing".into()),
+        },
+        "in" => match nums()?.as_slice() {
+            [w, h] if *w >= 1.0 && *h >= 1.0 => Action::In(*w, *h),
+            _ => return Err("in needs the W H of the picture you aim in".into()),
+        },
         "shot" => {
-            let (file, region) = args.split_first().ok_or("shot needs a file")?;
-            let r = numbers(region)?;
-            match r.len() {
-                0 => Action::Shot { file: file.to_string(), region: None },
-                4 => Action::Shot { file: file.to_string(), region: Some([r[0] as i64, r[1] as i64, r[2] as i64, r[3] as i64]) },
-                _ => return Err("shot takes a file, then X Y W H or nothing".into()),
+            let (file, mut rest) = args.split_first().ok_or("shot needs a file")?;
+            let mut width = None;
+            if let Some((w, before)) = rest.split_last().and_then(|(last, before)| Some((last.strip_prefix("width=")?, before))) {
+                width = Some(w.parse::<u32>().ok().filter(|w| *w > 0).ok_or("shot's width= needs a whole number of pixels")?);
+                rest = before;
             }
+            let r = numbers(rest)?;
+            let region = match r.len() {
+                0 => None,
+                4 => Some([r[0] as i64, r[1] as i64, r[2] as i64, r[3] as i64]),
+                _ => return Err("shot takes a file, then X Y W H or nothing, then width=N or nothing".into()),
+            };
+            Action::Shot { file: file.to_string(), region, width }
         }
         "pos" => Action::Pos,
         "info" => Action::Info,
@@ -174,6 +193,25 @@ pub fn parse_all(raw: &[String], lay: &Layout, cfg: &Config) -> Result<Vec<Step>
         return Err("no actions given".into());
     }
     raw.iter().map(|a| parse(a, lay, cfg)).collect()
+}
+
+/// Turn every position after an `in W H` into screenshot pixels.
+pub fn to_screen(steps: &mut [Step], info: &Info) {
+    let (mut sx, mut sy) = (1.0, 1.0);
+    let point = |(x, y): (f64, f64), sx: f64, sy: f64| (x * sx, y * sy);
+    for step in steps {
+        match &mut step.action {
+            Action::In(w, h) => (sx, sy) = (info.width as f64 / *w, info.height as f64 / *h),
+            Action::Jump(x, y) | Action::Move(x, y) => (*x, *y) = point((*x, *y), sx, sy),
+            Action::Click { at: Some(p), .. } | Action::Scroll { at: Some(p), .. } => *p = point(*p, sx, sy),
+            Action::Drag { from, to, .. } => (*from, *to) = (point(*from, sx, sy), point(*to, sx, sy)),
+            Action::Shot { region: Some(r), .. } => {
+                let ((x, y), (x2, y2)) = (point((r[0] as f64, r[1] as f64), sx, sy), point(((r[0] + r[2]) as f64, (r[1] + r[3]) as f64), sx, sy));
+                *r = [x.round() as i64, y.round() as i64, (x2.round() - x.round()) as i64, (y2.round() - y.round()) as i64];
+            }
+            _ => {}
+        }
+    }
 }
 
 pub fn uses_keyboard(steps: &[Step]) -> bool { steps.iter().any(|s| KEYBOARD.contains(&s.head.as_str())) }
@@ -216,7 +254,16 @@ fn need<'b, T>(device: &'b mut Option<&mut T>, what: &str) -> Result<&'b mut T, 
 pub fn run(step: &Step, ctx: &mut Ctx) -> Result<(), Stop> {
     (ctx.check)()?;
     match &step.action {
-        Action::Shot { file, region } => screenshot(file, *region)?,
+        Action::Shot { file, region, width } => screenshot(file, *region, *width)?,
+        Action::In(..) => {} // already worked into the positions, see to_screen
+        Action::Settle(most) => {
+            let begun = now();
+            let quiet = match crate::screen::direct() {
+                Ok(_) => Some(crate::settle::settle(*most, crate::screen::direct, &mut *ctx.check, pause)?),
+                Err(_) => { pause(crate::settle::BLIND.min(*most)); None } // no fast way to look here: a fair wait instead
+            };
+            ctx.out.push(json!({"settled": quiet, "ms": ((now() - begun) * 1000.0).round()}).to_string());
+        }
         Action::Wait(seconds) => {
             let end = now() + seconds;
             while now() < end {
@@ -322,6 +369,21 @@ mod tests {
     }
 
     #[test]
+    fn positions_after_in_are_in_that_picture() {
+        let info = Info { name: "X".into(), width: 2560, height: 1600, scale: 1.25 };
+        let mut s = steps(&["click 10 10", "in 1280 800", "click 640 400", "drag 0 0 1280 800", "shot a.png 10 20 30 40", "click", "in 1000 1000", "move 500 500"]);
+        to_screen(&mut s, &info);
+        assert_eq!(s[0].action, Action::Click { btn: Btn::Left, times: 1, at: Some((10.0, 10.0)) });
+        assert_eq!(s[2].action, Action::Click { btn: Btn::Left, times: 1, at: Some((1280.0, 800.0)) });
+        assert_eq!(s[3].action, Action::Drag { btn: Btn::Left, from: (0.0, 0.0), to: (2560.0, 1600.0) });
+        assert_eq!(s[4].action, Action::Shot { file: "a.png".into(), region: Some([20, 40, 60, 80]), width: None });
+        assert_eq!(s[7].action, Action::Move(1280.0, 800.0));
+        for bad in ["in", "in 0 5", "in 5", "settle 0", "settle 99", "shot a.png width=0", "shot a.png 1 2 width=9"] { assert!(p(bad).is_err(), "{bad}"); }
+        assert_eq!(p("shot a.png 1 2 3 4 width=640").unwrap().action, Action::Shot { file: "a.png".into(), region: Some([1, 2, 3, 4]), width: Some(640) });
+        assert!(!touches_input(&steps(&["in 5 5", "settle", "shot a.png"])), "none of these need a card");
+    }
+
+    #[test]
     fn scope_names_what_is_taken() {
         assert_eq!(scope(&steps(&["click"])), "mouse");
         assert_eq!(scope(&steps(&["type hi"])), "keyboard");
@@ -389,7 +451,7 @@ mod tests {
         crate::paths::use_temp_runtime_dir();
         let (p, k) = (Recorder::default(), Recorder::default());
         let info = Info { name: "X".into(), width: 100, height: 100, scale: 1.0 };
-        Rig { pointer: Pointer::new(Box::new(p.clone()), &info, crate::pointer::Pace::QUICK, None), keyboard: Keyboard::new(Box::new(k.clone()), lay(), 0.0), p, k, info }
+        Rig { pointer: Pointer::new(Box::new(p.clone()), &info, crate::pointer::Pace::QUICK, None), keyboard: Keyboard::new(Box::new(k.clone()), lay(), crate::keyboard::Touch::of(&Config::default())), p, k, info }
     }
 
     fn go(r: &mut Rig, raw: &str, check: &mut dyn FnMut() -> Result<(), Stop>) -> Result<Vec<String>, Stop> {

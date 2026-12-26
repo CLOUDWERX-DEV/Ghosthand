@@ -73,20 +73,39 @@ fn grim(region: Option<Region>, output: Option<&str>) -> Result<Vec<u8>, String>
 }
 
 /// The screen straight from the compositor, where it lets us: no program to start, no file.
-fn direct(region: Option<Region>) -> Result<Vec<u8>, String> {
+pub fn direct() -> Result<Image, String> {
     if std::env::var_os("WAYLAND_DISPLAY").is_none() {
         return Err("not a Wayland session".into());
     }
     let output = Config::load().output();
-    let image = crate::wl::capture(output.as_deref(), false).or_else(|e| match crate::geometry::detected_name() {
+    crate::wl::capture(output.as_deref(), false).or_else(|e| match crate::geometry::detected_name() {
         Some(name) if output.as_deref() != Some(name.as_str()) => crate::wl::capture(Some(&name), false),
         _ => Err(e),
-    })?;
-    match region { Some(r) => image.crop(r)?, None => image }.to_png()
+    })
 }
 
-/// Write a PNG of the screen (or of `region`) to `path`.
-pub fn screenshot(path: &str, region: Option<Region>) -> Result<(), String> {
+/// The part and size that was asked for, as a PNG.
+fn finish(image: Image, region: Option<Region>, width: Option<u32>) -> Result<Vec<u8>, String> {
+    let part = match region { Some(r) => image.crop(r)?, None => image };
+    match width { Some(w) => part.shrink(w), None => part }.to_png()
+}
+
+/// Write a PNG of the screen (or of `region`) to `path`, made smaller when a `width` is given.
+pub fn screenshot(path: &str, region: Option<Region>, width: Option<u32>) -> Result<(), String> {
+    if Config::load().screenshot_command().is_none() {
+        if let Ok(image) = direct() {
+            return finish(image, region, width).and_then(|png| std::fs::write(path, png).map_err(|e| e.to_string()));
+        }
+    }
+    with_a_tool(path, region)?;
+    if let Some(w) = width {
+        let small = Image::from_png(&std::fs::read(path).map_err(|e| e.to_string())?)?.shrink(w).to_png()?;
+        std::fs::write(path, small).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+fn with_a_tool(path: &str, region: Option<Region>) -> Result<(), String> {
     if let Some(custom) = Config::load().screenshot_command() {
         if region.is_some() {
             return Err("a custom `screenshot` command in the config always captures the whole screen".into());
@@ -95,10 +114,6 @@ pub fn screenshot(path: &str, region: Option<Region>) -> Result<(), String> {
         return if status.success() { Ok(()) } else { Err("the custom screenshot command failed".into()) };
     }
     let mut errors = Vec::new();
-    match direct(region) {
-        Ok(png) => return std::fs::write(path, png).map_err(|e| e.to_string()),
-        Err(e) => errors.push(format!("the compositor: {e}")),
-    }
     for tool in order() {
         if tool == "grim" {
             match grim(region, crate::geometry::detected_name().as_deref()).and_then(|png| std::fs::write(path, png).map_err(|e| e.to_string())) {
@@ -119,13 +134,13 @@ pub fn screenshot(path: &str, region: Option<Region>) -> Result<(), String> {
     Err(format!("no screenshot tool worked ({})", if errors.is_empty() { "none installed: try grim, maim, scrot or ImageMagick".to_string() } else { errors.join("; ") }))
 }
 
-pub fn screenshot_bytes(region: Option<Region>) -> Result<Vec<u8>, String> {
+pub fn screenshot_bytes(region: Option<Region>, width: Option<u32>) -> Result<Vec<u8>, String> {
     if Config::load().screenshot_command().is_none() {
-        if let Ok(png) = direct(region) { return Ok(png) }
+        if let Ok(image) = direct() { return finish(image, region, width) }
     }
     let path = std::env::temp_dir().join(format!("ghosthand-{}-{}.png", std::process::id(), (crate::util::now() * 1000.0) as u64));
     let p = path.to_string_lossy().into_owned();
-    let result = screenshot(&p, region).and_then(|_| std::fs::read(&path).map_err(|e| e.to_string()));
+    let result = screenshot(&p, region, width).and_then(|_| std::fs::read(&path).map_err(|e| e.to_string()));
     let _ = std::fs::remove_file(&path);
     result
 }

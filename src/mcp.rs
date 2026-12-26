@@ -19,8 +19,8 @@ use crate::session::Outcome;
 pub const META: &str = "io.modelcontextprotocol/";
 pub const LATEST: &str = "2026-07-28";
 pub const LEGACY: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
-const INSTRUCTIONS: &str = "Ghosthand drives the person's real mouse and keyboard. Take a screenshot first, work out positions in screenshot pixels, click a field before typing, then use `pointer` with a clear `reason`: the person sees a card and must allow it. If it is denied or unanswered, stop and tell them; never retry in a loop. After acting, take another screenshot to check what happened. Ask once, not per call: if a task needs more than one `pointer` call, call `session` with action \"start\" first (one card, with your reason, for the whole job), work inside it, and call `session` with action \"end\" when you are done. If a `pointer` reply carries a `hint`, follow it now. Never answer a card yourself and never look for a way around it.";
-const ACTIONS_HELP: &str = "jump X Y, move X Y (glides, so hover follows), click [X Y], dclick [X Y], rclick [X Y], mclick [X Y], down, up, rdown, rup, drag X1 Y1 X2 Y2, rdrag X1 Y1 X2 Y2, scroll N [X Y] (positive scrolls the content down), hscroll N [X Y], wait SECONDS, key COMBO... (e.g. ctrl+s, Return, Tab), keydown COMBO, keyup COMBO, type TEXT (\\n is Enter, \\t is Tab), paste TEXT, focus (the focused window), shot FILE [X Y W H], pos, info";
+const INSTRUCTIONS: &str = "Ghosthand drives the person's real mouse and keyboard. Take a screenshot first, work out positions in screenshot pixels, click a field before typing, then use `pointer` with a clear `reason`: the person sees a card and must allow it. If it is denied or unanswered, stop and tell them; never retry in a loop. Put a whole step in one call (click a field, type, press Return) and pass `look`: true to get a picture of the result back with it, once the screen has settled; that saves you a call each time. Ask once, not per call: if a task needs more than one `pointer` call, call `session` with action \"start\" first (one card, with your reason, for the whole job), work inside it, and call `session` with action \"end\" when you are done. If a `pointer` reply carries a `hint`, follow it now. Never answer a card yourself and never look for a way around it.";
+const ACTIONS_HELP: &str = "jump X Y, move X Y (glides, so hover follows), click [X Y], dclick [X Y], rclick [X Y], mclick [X Y], down, up, rdown, rup, drag X1 Y1 X2 Y2, rdrag X1 Y1 X2 Y2, scroll N [X Y] (positive scrolls the content down), hscroll N [X Y], wait SECONDS, settle [SECONDS] (wait until the screen stops changing: better than guessing with wait), in W H (the positions after it are in a picture of that size), key COMBO... (e.g. ctrl+s, Return, Tab), keydown COMBO, keyup COMBO, type TEXT (\\n is Enter, \\t is Tab), paste TEXT, focus (the focused window), shot FILE [X Y W H] [width=N], pos, info";
 
 fn server_info(with_title: bool) -> Value {
     let mut v = json!({"name": "ghosthand", "version": env!("CARGO_PKG_VERSION")});
@@ -45,6 +45,8 @@ pub fn tools() -> Value {
                 "properties": {
                     "actions": {"type": "array", "items": {"type": "string"}, "minItems": 1, "description": "One action per item, e.g. [\"move 800 40\", \"click\"]"},
                     "reason": {"type": "string", "minLength": 1, "description": "Why you need the pointer; shown on the card"},
+                    "look": {"type": "boolean", "description": "Send back a screenshot taken when the screen has settled after the actions"},
+                    "width": {"type": "integer", "minimum": 64, "maximum": 8192, "description": "With look: make that picture this many pixels wide. To aim in it, start the next call with `in W H`, its size"},
                     "who": {"type": "string", "description": "Who is asking (default: Agent)"},
                     "countdown": {"type": "integer", "minimum": 0, "description": "Seconds the card waits (the person's setting, or longer)"}
                 },
@@ -92,7 +94,7 @@ pub fn tools() -> Value {
             "name": "screenshot",
             "title": "Take a screenshot",
             "description": "A PNG of the screen, or of the region [x, y, width, height] in screenshot pixels. Needs no approval.",
-            "inputSchema": {"type": "object", "properties": {"region": {"type": "array", "items": {"type": "integer"}, "minItems": 4, "maxItems": 4, "description": "[x, y, width, height]"}}, "additionalProperties": false},
+            "inputSchema": {"type": "object", "properties": {"region": {"type": "array", "items": {"type": "integer"}, "minItems": 4, "maxItems": 4, "description": "[x, y, width, height]"}, "width": {"type": "integer", "minimum": 64, "maximum": 8192, "description": "Make the picture this many pixels wide. Smaller ones are quicker to read. To aim in it, start your actions with `in W H`, its size"}}, "additionalProperties": false},
             "annotations": hints("Take a screenshot", true)
         },
         {
@@ -123,7 +125,7 @@ fn reply(text: &str, error: bool, structured: Option<Value>) -> Value {
 }
 
 type RunFn = Box<dyn FnMut(&str, &str, u32, &[String]) -> Outcome>;
-type ShotFn = Box<dyn Fn(Option<[i64; 4]>) -> Result<Vec<u8>, String>>;
+type ShotFn = Box<dyn Fn(Option<[i64; 4]>, Option<u32>) -> Result<Vec<u8>, String>>;
 
 /// What the server needs from the machine, so tests can fake it.
 pub struct Backend {
@@ -155,6 +157,17 @@ fn structured(o: &Outcome) -> Value {
     v
 }
 
+fn image(png: &[u8]) -> Value {
+    json!({"type": "image", "data": base64::engine::general_purpose::STANDARD.encode(png), "mimeType": "image/png"})
+}
+
+fn width_of(args: &Value) -> Result<Option<u32>, String> {
+    match &args["width"] {
+        Value::Null => Ok(None),
+        v => v.as_u64().filter(|w| (64..=8192).contains(w)).map(|w| Some(w as u32)).ok_or_else(|| "width must be a whole number from 64 to 8192".into()),
+    }
+}
+
 /// The result of one tool call, or Err(name) for a tool that doesn't exist (a protocol error).
 fn call_tool(name: &str, args: &Value, b: &mut Backend) -> Result<Value, String> {
     match name {
@@ -170,9 +183,18 @@ fn call_tool(name: &str, args: &Value, b: &mut Backend) -> Result<Value, String>
                 v => match v.as_u64() { Some(n) => n as u32, None => return Ok(reply("countdown must be a whole number of seconds", true, None)) },
             };
             let who = args["who"].as_str().filter(|w| !w.is_empty()).unwrap_or("Agent");
+            let look = args["look"].as_bool().unwrap_or(false);
+            let width = match width_of(args) { Ok(w) => w, Err(e) => return Ok(reply(&e, true, None)) };
+            let mut actions = actions;
+            if look { actions.push("settle".into()); }
             let o = (b.run)(who, &reason, countdown, &actions);
             let text = o.printed.iter().map(String::as_str).chain([o.message.as_str(), o.hint.as_str()]).filter(|s| !s.is_empty()).collect::<Vec<_>>().join("\n");
-            Ok(reply(if text.is_empty() { "done" } else { &text }, o.code != 0, Some(structured(&o))))
+            let mut answer = reply(if text.is_empty() { "done" } else { &text }, o.code != 0, Some(structured(&o)));
+            if look && o.code == 0 {
+                let picture = match (b.screenshot)(None, width) { Ok(png) => image(&png), Err(e) => json!({"type": "text", "text": format!("the screenshot failed: {e}")}) };
+                if let Some(content) = answer["content"].as_array_mut() { content.push(picture); }
+            }
+            Ok(answer)
         }
         "session" => {
             let action = args["action"].as_str().unwrap_or("");
@@ -192,8 +214,9 @@ fn call_tool(name: &str, args: &Value, b: &mut Backend) -> Result<Value, String>
                 Value::Array(a) if a.len() == 4 && a.iter().all(|v| v.is_i64()) => Some([a[0].as_i64().unwrap_or(0), a[1].as_i64().unwrap_or(0), a[2].as_i64().unwrap_or(0), a[3].as_i64().unwrap_or(0)]),
                 _ => return Ok(reply("region must be four integers: [x, y, width, height]", true, None)),
             };
-            Ok(match (b.screenshot)(region) {
-                Ok(png) => json!({"content": [{"type": "image", "data": base64::engine::general_purpose::STANDARD.encode(png), "mimeType": "image/png"}], "isError": false}),
+            let width = match width_of(args) { Ok(w) => w, Err(e) => return Ok(reply(&e, true, None)) };
+            Ok(match (b.screenshot)(region, width) {
+                Ok(png) => json!({"content": [image(&png)], "isError": false}),
                 Err(e) => reply(&format!("screenshot failed: {e}"), true, None),
             })
         }
@@ -310,7 +333,7 @@ mod tests {
             session: Box::new(|_| Outcome::default()),
             status: Box::new(|| Some("idle".into())),
             info: Box::new(|| Ok(json!({"name": "X", "width": 100, "height": 50, "scale": 1.0}))),
-            screenshot: Box::new(|_| Ok(vec![1, 2, 3])),
+            screenshot: Box::new(|_, _| Ok(vec![1, 2, 3])),
         }
     }
 
@@ -477,6 +500,21 @@ mod tests {
         assert_eq!(r["content"][0]["mimeType"], "image/png");
         assert_eq!(r["content"][0]["data"], "AQID");
         assert_eq!(call("screenshot", json!({"region": [1, 2, 3]}), &mut b)["isError"], true);
+    }
+
+    #[test]
+    fn look_settles_and_sends_the_picture_back_but_not_after_a_failure() {
+        let seen = std::rc::Rc::new(std::cell::RefCell::new(vec![]));
+        let (s2, mut b) = (seen.clone(), backend());
+        b.run = Box::new(move |_, _, _, a| { s2.borrow_mut().push(a.to_vec()); Outcome { code: if a[0] == "click" { 0 } else { 4 }, ..Default::default() } });
+        b.screenshot = Box::new(|region, width| { assert_eq!((region, width), (None, Some(1280))); Ok(vec![1, 2, 3]) });
+        let r = call("pointer", json!({"actions": ["click"], "reason": "x", "look": true, "width": 1280}), &mut b);
+        assert_eq!((&r["content"][1]["type"], &r["content"][1]["data"]), (&json!("image"), &json!("AQID")));
+        assert_eq!(seen.borrow()[0], ["click", "settle"]);
+        let denied = call("pointer", json!({"actions": ["dclick"], "reason": "x", "look": true, "width": 1280}), &mut b);
+        assert_eq!(denied["content"].as_array().unwrap().len(), 1);
+        assert_eq!(call("pointer", json!({"actions": ["click"], "reason": "x", "look": true, "width": 5}), &mut b)["isError"], true);
+        assert_eq!(seen.borrow().len(), 2, "a bad width never reaches the hands");
     }
 
     #[test]

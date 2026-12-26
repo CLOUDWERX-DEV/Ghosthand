@@ -114,8 +114,10 @@ ghosthand --who Claude --reason "Checking the bar menu" \
 | `down` `up` `rdown` `rup` | hold and release a button |
 | `drag X1 Y1 X2 Y2` | press, glide, release (`rdrag` uses the right button) |
 | `scroll N [X Y]` `hscroll N [X Y]` | wheel notches, positive scrolls the content down |
-| `wait SECONDS` | sleep for animations (a revoke still stops it) |
-| `shot FILE [X Y W H]` | screenshot of the output or a region |
+| `settle [SECONDS]` | wait until the screen stops changing, so nobody has to guess |
+| `wait SECONDS` | sleep (a revoke still stops it) |
+| `shot FILE [X Y W H] [width=N]` | screenshot of the output or a region, N pixels wide if you like |
+| `in W H` | the positions after it are in a picture of that size |
 | `pos` `info` | where the pointer is, and the output's size and scale |
 | `focus` | the focused window as JSON, so you know where keys will land |
 | `key COMBO...` | press keys and chords in order: `key ctrl+s`, `key Escape`, `key Tab Tab Return` |

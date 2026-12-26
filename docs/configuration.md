@@ -15,9 +15,9 @@
 | `keyboard_layout` | detected | CLI | The xkb layout `type` should assume, like `us`, `de` or `fr`. Only the first of a list is used. |
 | `keyboard_variant` | detected | CLI | A variant, like `dvorak` or `nodeadkeys`. |
 | `keyboard_options` | none | CLI | xkb options, like `caps:escape`. |
-| `type_delay_ms` | `8` | CLI | Milliseconds between typed characters, 0 to 500. Raise it for apps that drop fast input. |
+| `type_delay_ms` | by `speed` | CLI | Milliseconds between typed characters, 0 to 500. Without it the speed decides: 1 for `instant`, 2 for `quick`, 8 for `natural`. Raise it for apps that drop fast input. |
 | `paste_terminal` | `false` | CLI | `true` makes `paste` press Ctrl+Shift+V (terminals) instead of Ctrl+V. |
-| `speed` | `"quick"` | CLI | How fast the mouse works. `quick`: short glides you can still follow. `instant`: jumps, with only the few milliseconds an app needs to notice. `natural`: slow glides and long presses, how Ghosthand was up to 0.6. |
+| `speed` | `"quick"` | CLI | How fast the mouse and keyboard work. `quick`: short glides you can still follow. `instant`: jumps, with only the few milliseconds an app needs to notice. `natural`: slow glides and long presses, how Ghosthand was up to 0.6. |
 | `pointer` | `"auto"` | CLI | Which mouse to use. `auto`: the compositor's own virtual pointer where it has one (niri, Hyprland, sway, river), else a device on `/dev/uinput`. `"wayland"` or `"uinput"` forces one. The keyboard is always `/dev/uinput`. |
 | `daemon` | `true` | CLI | Keep the virtual devices alive in a background process between runs (fast). `false` makes every run create its own. |
 | `daemon_idle_seconds` | `120` | CLI | How long the daemon lingers with nobody connected. `0` keeps it running. |

@@ -53,7 +53,8 @@ impl Config {
     pub fn pointer(&self) -> String { self.string("pointer").unwrap_or_else(|| "auto".into()) }
     /// "quick" (default), "natural" or "instant": see `pointer::Pace`.
     pub fn speed(&self) -> String { self.string("speed").unwrap_or_else(|| "quick".into()) }
-    pub fn type_delay_seconds(&self) -> f64 { self.number("type_delay_ms").unwrap_or(8.0).clamp(0.0, 500.0) / 1000.0 }
+    /// None: the speed decides.
+    pub fn type_delay_seconds(&self) -> Option<f64> { self.number("type_delay_ms").map(|ms| ms.clamp(0.0, 500.0) / 1000.0) }
 
     /// "ask" (default), "notify" or "off".
     pub fn mode(&self) -> String {
@@ -87,7 +88,7 @@ mod tests {
         assert_eq!(c.mode(), "ask");
         assert_eq!(c.countdown(), 60);
         assert_eq!(c.grant_minutes(), 1);
-        assert_eq!(c.type_delay_seconds(), 0.5);
+        assert_eq!(c.type_delay_seconds(), Some(0.5));
         assert!(!c.keyboard_enabled() && !c.daemon());
         assert_eq!(Config::from_json(r#"{"mode":"notify"}"#).mode(), "notify");
     }

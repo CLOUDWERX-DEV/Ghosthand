@@ -21,9 +21,9 @@ An unknown version in `_meta` gets `-32022` with the list of versions it support
 
 | Tool | Needs approval | What it does |
 | --- | --- | --- |
-| `pointer` | yes | Runs `actions` (a list of strings, mouse and keyboard) with a `reason` shown on the card, along with what will be typed. Optional `who` and `countdown`. Returns text and `structuredContent` `{ ok, code, message, printed }`. |
+| `pointer` | yes | Runs `actions` (a list of strings, mouse and keyboard) with a `reason` shown on the card, along with what will be typed. With `look`: true the reply also has a picture of the screen once it has settled (`width` works here too), so there's no second call to see what happened. Optional `who` and `countdown`. Returns text and `structuredContent` `{ ok, code, message, printed }`. |
 | `session` | yes (`start`) | `action` `start` (needs a `reason`), `status` or `end`. One card for a whole stretch of work, then `pointer` calls inside the approved scope run without one. Optional `minutes`, `idle_minutes`, `scope` (`both`, `mouse`, `keyboard`) and `who`. Starting one that is already on and covers the request returns `already_on` with no card. |
-| `screenshot` | no | A PNG image of the screen, or of a `region` `[x, y, w, h]`. |
+| `screenshot` | no | A PNG image of the screen, or of a `region` `[x, y, w, h]`. `width` makes it that many pixels wide; aim in it by starting your actions with `in W H`. |
 | `screen_info` | no | The output's name, size and scale (`structuredContent`). |
 | `gate_status` | no | `idle`, `asking`, `active`, `allowed`, `denied`, `timeout` or `revoked`. |
 

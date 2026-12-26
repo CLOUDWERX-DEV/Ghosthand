@@ -10,6 +10,10 @@ All notable changes to Ghosthand are in this file. The format follows [Keep a Ch
 
 - **`ghosthand arena`: 23 small games to test a hand on.** Targets, drags, sliders, menus, typing, shortcuts, puzzles, and traps such as a late popup or text that tells you to click the wrong thing. It's a page on this computer only. It keeps score itself, and the same seed gives the same game, so a person, an agent and the next version can be compared. `--script` lets the hands play alone, through the usual card. See `docs/arena.md`.
 
+- **`settle`** waits until the screen stops changing, instead of an agent guessing `wait 0.8` after every click. About 0.15 seconds when nothing moves. Small things such as a caret or a clock don't hold it up.
+- **Look and act in one call.** The MCP `pointer` tool takes `look`: true and sends back a picture of the result once the screen has settled. Before, that was a second call every time.
+- **Smaller pictures, aimed in their own pixels.** `shot FILE width=1280` and the MCP `width` make a screenshot that's quicker for a model to read, and `in 1280 800` says the positions after it are in that picture. `in 1000 1000` suits models that count from 0 to 1000.
+
 ### Fixed
 
 - **The ring and tag far away from the pointer.** A keyboard-only run drew them where Ghosthand last put the mouse, up to 10 minutes ago. It can't know where the mouse is now, so it draws nothing. The ring also stops flying in from the top left corner at the start of a run.
@@ -17,7 +21,7 @@ All notable changes to Ghosthand are in this file. The format follows [Keep a Ch
 
 ### Changed
 
-- **Clicks and drags are much faster.** The fixed pauses were most of every click. `"speed"` in the config is `quick` by default, `instant` jumps, and `natural` is the old timing.
+- **Clicks, drags and typing are much faster.** The fixed pauses were most of every click, and a typed character took 15 ms. `"speed"` in the config is `quick` by default, `instant` jumps, and `natural` is the old timing.
 - **Screenshots come straight from the compositor** on niri, Hyprland, sway and other wlroots ones: about 60 ms for a finished 2560x1600 PNG and 30 for a part of it, where grim took over 300. grim isn't needed there any more, only as a fallback, and Ghosthand packs its picture itself.
 - **The mouse is the compositor's own virtual pointer** where there is one. It's ready at once and tied to the right monitor. `"pointer": "uinput"` in the config goes back to the device.
 - The logo generator (`examples/make_logo.rs`) is gone; the icon, banner and screenshot are plain files in `assets/`.
