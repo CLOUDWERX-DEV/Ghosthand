@@ -27,6 +27,8 @@ pub fn ensure_runtime_dir() -> PathBuf {
 pub fn stream_file() -> PathBuf { runtime_dir().join("stream") }
 pub fn last_position_file() -> PathBuf { runtime_dir().join("last.json") }
 pub fn revoked_file() -> PathBuf { runtime_dir().join("revoked") }
+/// Written by a revoke while the gate is off: until the person resumes, requests show the card again.
+pub fn paused_file() -> PathBuf { runtime_dir().join("paused") }
 pub fn session_file() -> PathBuf { runtime_dir().join("session.json") }
 pub fn asks_file() -> PathBuf { runtime_dir().join("asks") }
 pub fn socket_file() -> PathBuf { runtime_dir().join("devices.sock") }

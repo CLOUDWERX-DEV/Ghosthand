@@ -12,7 +12,7 @@ use crate::geometry::Info;
 use crate::keyboard::Keyboard;
 use crate::layout::Layout;
 use crate::paths;
-use crate::pointer::{read_last, Pointer};
+use crate::pointer::Pointer;
 use crate::uinput::Sink;
 use crate::util::Stop;
 
@@ -127,9 +127,7 @@ pub fn execute(who: &str, reason: &str, countdown: u32, raw: &[String], svc: &mu
             let (s, name, scale) = (stream.clone(), info.name.clone(), info.scale);
             let sink = svc.devices.pointer()?;
             pointer = Some(Pointer::new(sink, &info, Some(Box::new(move |x, y| { let _ = scale; s.borrow_mut().pos(x, y, &name); }))));
-        } else if let Some((x, y)) = read_last() {
-            stream.borrow_mut().pos(x / info.scale, y / info.scale, &info.name); // keyboard only: still show the tag, where the pointer was last seen
-        }
+        } // keyboard only: the person may have moved the pointer since we last did, so say nothing rather than draw the ring in the wrong place
         if actions::uses_keyboard(&steps) {
             keyboard = Some(Keyboard::new(svc.devices.keyboard()?, lay.clone(), cfg.type_delay_seconds()));
         }
@@ -308,6 +306,15 @@ mod tests {
     }
 
     #[test]
+    fn keyboard_only_runs_never_say_where_the_pointer_is() {
+        let mut t = rig(&[Some("allowed")]);
+        crate::paths::ensure_runtime_dir();
+        std::fs::write(crate::paths::last_position_file(), format!("{{\"x\":500,\"y\":400,\"t\":{}}}", crate::util::now())).unwrap();
+        assert_eq!(run(&mut t, &["key ctrl+s"]).code, 0);
+        assert_eq!(t.stream.borrow().0, ["begin Claude", "end"], "a remembered position is not where the pointer is now");
+    }
+
+    #[test]
     fn mouse_and_keyboard_asks_for_both() {
         let mut t = rig(&[Some("allowed")]);
         run(&mut t, &["click 1 1", "type a"]);
@@ -413,7 +420,7 @@ mod tests {
         let mut t = rig(&[Some("allowed")]);
         start_session(&session_request("mouse"), &mut t.svc);
         assert!(crate::sessions::current().is_some());
-        crate::gate::revoke_local();
+        crate::gate::revoke_local(&Config::default());
         assert!(crate::sessions::current().is_none(), "a revoke ends it");
     }
 

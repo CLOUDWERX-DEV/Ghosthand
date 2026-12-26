@@ -4,7 +4,7 @@
 
 | Key | Default | Read by | What it does |
 | --- | --- | --- | --- |
-| `mode` | `"ask"` | overlay | `ask`: must be allowed, no answer is a no. `notify`: a countdown that goes ahead unless you deny. `off`: no card, the tag still shows. |
+| `mode` | `"ask"` | overlay | `ask`: must be allowed, no answer is a no. `notify`: a countdown that goes ahead unless you deny. `off`: no card, the tag still shows. After a revoke it asks again until you resume it, see below. |
 | `countdown` | `8` | overlay | Seconds the card waits, 2 to 60. A program can ask for a longer wait but never a shorter one. |
 | `grant_minutes` | `10` | overlay | What "Allow for N min" grants, 1 to 240. |
 | `accent` | `"#3de0ff"` | overlay | The accent colour. |
@@ -28,6 +28,10 @@
 
 - `GHOSTHAND_OUTPUT_SIZE` (`2560x1600`) and `GHOSTHAND_SCALE` (`1.25`): skip niri and use these.
 - `XDG_RUNTIME_DIR`: where the stream file and the last position live (`$XDG_RUNTIME_DIR/ghosthand/`).
+
+## Off, and the panic key
+
+`off` lets every request and session straight in. `ghosthand revoke` still stops what is running, and it also pauses `off`: a file called `paused` appears in `$XDG_RUNTIME_DIR/ghosthand/` and every request shows the card again. Press "Resume always allow" on the card to go back, or delete the file. No Ghosthand command or MCP tool does it for you, so an agent can't undo your panic key with one. The runtime directory is emptied when you log out, so a pause ends there at the latest. The lock screen check applies in every mode.
 
 ## Why the gate settings aren't an argument
 

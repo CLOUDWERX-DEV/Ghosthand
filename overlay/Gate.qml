@@ -107,7 +107,29 @@ Singleton {
     }
     function clearSession(): void { sess.who = ""; sess.reason = ""; sess.scope = ""; sess.started = 0; sess.expires = 0; sess.idle = 0; sess.last = 0; }
 
-    readonly property string mode: cfg && ["ask", "notify", "off"].includes(cfg.mode) ? cfg.mode : "ask"
+    // While the gate is off, a revoke writes this file: requests show the card again until you resume it (on the card, the pill, or by deleting
+    // the file). Without that the next request would go straight back in. It is in the runtime directory, so it never outlives your login.
+    FileView {
+        id: pausedFile
+        path: (Quickshell.env("XDG_RUNTIME_DIR") || "/tmp") + "/ghosthand/paused"
+        watchChanges: true
+        printErrors: false
+        onFileChanged: reload()
+        onLoaded: root.pauseSeen = true
+        onLoadFailed: error => root.pauseSeen = false
+    }
+    property bool pauseSeen: false
+    // A watch can miss a file that comes and goes, so read it again when it matters: at every request, and while paused.
+    function checkPause(): void { pausedFile.reload(); pausedFile.waitForJob(); }
+    Timer { interval: 1500; repeat: true; running: root.paused; onTriggered: pausedFile.reload() }
+    readonly property bool paused: configMode === "off" && pauseSeen
+    Process { id: removePause; command: ["rm", "-f", pausedFile.path] }
+    function resume(): void { pauseSeen = false; removePause.running = true; }
+    // "Resume always allow" on the card: this request goes ahead too.
+    function resumeAndAllow(): void { resume(); allow(0); }
+
+    readonly property string configMode: cfg && ["ask", "notify", "off"].includes(cfg.mode) ? cfg.mode : "ask"
+    readonly property string mode: paused ? "ask" : configMode
     readonly property int countdownSeconds: Math.max(2, Math.min(60, cfg ? cfg.countdown : 8))
     readonly property int grantMinutes: Math.max(1, Math.min(240, cfg ? cfg.grant_minutes : 10))
     // the accent: config.json (your explicit choice) wins, then the theme file, then the default
@@ -129,6 +151,7 @@ Singleton {
     property double lastSeen: 0
     property real cx: -1
     property real cy: -1
+    property bool placed: false          // false until the first position of a run is drawn, so the ring appears there instead of flying in
     property string outputName: ""
     property double toastUntil: 0
 
@@ -156,7 +179,7 @@ Singleton {
         }
     }
 
-    function reset(): void { cx = -1; cy = -1; lastSeen = 0; }
+    function reset(): void { placed = false; cx = -1; cy = -1; lastSeen = 0; }
 
     // A program asks to take the pointer (and perhaps the keyboard: `sc`, with `what` it will type or press). Returns "allowed" (a standing grant, or the gate is off) or "asking" (poll `status`).
     // A client can ask for a longer wait than the setting, never a shorter one.
@@ -166,6 +189,7 @@ Singleton {
         scope = sc || "mouse";
         detail = what || "";
         reset();
+        if (configMode === "off") checkPause();
         if (mode === "off" || covered(scope)) {
             decision = "allowed";
             phase = "active";
@@ -199,6 +223,7 @@ Singleton {
 
     // Take the pointer back at any time: stops a running program (it sees "revoked"), ends a grant, closes the card.
     function revoke(): void {
+        if (configMode === "off") pauseSeen = true; // the program writes the file; this is so nothing slips in before it is read
         if (phase === "idle" && grantedUntil === 0 && grantedKeysUntil === 0) return;
         decision = "revoked";
         phase = "idle";
@@ -233,6 +258,7 @@ Singleton {
             if (p[3]) outputName = p[3];
             lastSeen = Date.now();
             now = lastSeen;
+            if (!placed) Qt.callLater(() => { if (root.cx >= 0) root.placed = true; });
         } else if (p[0] === "begin") begin(p.slice(1).join(" "));
         else if (p[0] === "end") end();
     }

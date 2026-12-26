@@ -161,7 +161,7 @@ impl Gate for DialogGate {
         self.who = if r.who.is_empty() { "Agent".into() } else { r.who.clone() };
         self.scope = if r.scope.is_empty() { "mouse".into() } else { r.scope.clone() };
         self.started = now();
-        self.mode = cfg.mode();
+        self.mode = crate::gate::effective_mode(&cfg);
         self.minutes = cfg.grant_minutes();
         let (t, covered) = (now(), (!self.scope.contains("mouse") || read_float(&paths::grant_file("")) > now()) && (!self.scope.contains("keyboard") || read_float(&paths::grant_file("keys")) > now()));
         let _ = t;
@@ -342,7 +342,7 @@ mod tests {
         let (mut again, _, _) = (g, 0, 0);
         assert_eq!(again.ask(&req("mouse")).as_deref(), Some("allowed"), "the mouse is covered");
         assert_eq!(again.ask(&req("mouse and keyboard")).as_deref(), Some("asking"), "the keyboard is not");
-        crate::gate::revoke_local();
+        crate::gate::revoke_local(&Config::default());
         assert_eq!(again.ask(&req("mouse")).as_deref(), Some("asking"), "and the grant is gone");
     }
 
@@ -351,7 +351,7 @@ mod tests {
         let (mut g, _, killed) = gate("{}", None, "");
         g.ask(&req("mouse"));
         std::thread::sleep(std::time::Duration::from_millis(10));
-        crate::gate::revoke_local();
+        crate::gate::revoke_local(&Config::default());
         assert_eq!(g.status().as_deref(), Some("revoked"));
         assert!(*killed.borrow());
     }
@@ -362,7 +362,7 @@ mod tests {
         g.ask(&req("mouse"));
         g.status();
         std::thread::sleep(std::time::Duration::from_millis(10));
-        crate::gate::revoke_local();
+        crate::gate::revoke_local(&Config::default());
         assert_eq!(g.status().as_deref(), Some("revoked"));
     }
 }

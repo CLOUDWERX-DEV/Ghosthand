@@ -70,13 +70,23 @@ pub fn wait_for_allow(gate: &mut dyn Gate, req: &Request, patience: Option<f64>)
 }
 
 /// `ghosthand revoke`, from any process: a running agent notices on its next step, and every standing grant ends.
-pub fn revoke_local() {
+pub fn revoke_local(cfg: &Config) {
     paths::ensure_runtime_dir();
     let _ = std::fs::write(paths::revoked_file(), format!("{}\n", now()));
     for kind in ["", "keys"] {
         let _ = std::fs::remove_file(paths::grant_file(kind));
     }
     crate::sessions::end(); // a revoke ends a session too
+    if cfg.mode() == "off" {
+        let _ = std::fs::write(paths::paused_file(), format!("{}\n", now())); // else the next request would go straight back in
+    }
+}
+
+/// The gate's mode right now: the config's, except that "off" asks again after a revoke, until the person resumes it. The file lives in the
+/// runtime directory, so a pause ends with the login session at the latest.
+pub fn effective_mode(cfg: &Config) -> String {
+    let mode = cfg.mode();
+    if mode == "off" && paths::paused_file().exists() { "ask".into() } else { mode }
 }
 
 /// Was the pointer taken back after `since`?
@@ -305,11 +315,25 @@ mod tests {
     }
 
     #[test]
+    fn a_revoke_pauses_a_gate_that_is_off_until_it_is_resumed() {
+        crate::paths::use_temp_runtime_dir();
+        let (off, ask) = (Config::from_json(r#"{"mode":"off"}"#), Config::from_json(r#"{"mode":"ask"}"#));
+        assert_eq!(effective_mode(&off), "off");
+        revoke_local(&ask);
+        assert_eq!(effective_mode(&off), "off", "a gate that asks has nothing to pause");
+        revoke_local(&off);
+        assert_eq!(effective_mode(&off), "ask");
+        assert_eq!(effective_mode(&Config::from_json(r#"{"mode":"notify"}"#)), "notify");
+        std::fs::remove_file(paths::paused_file()).unwrap();
+        assert_eq!(effective_mode(&off), "off");
+    }
+
+    #[test]
     fn revoke_is_seen_only_by_runs_that_started_before_it() {
         crate::paths::use_temp_runtime_dir();
         let before = now() - 1.0;
         assert!(!revoked_since(before));
-        revoke_local();
+        revoke_local(&Config::default());
         assert!(revoked_since(before));
         assert!(!revoked_since(now() + 1.0), "a run that starts later is not affected");
     }

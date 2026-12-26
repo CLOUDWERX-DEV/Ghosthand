@@ -7,6 +7,7 @@ mod dialog;
 mod doctor;
 mod gate;
 mod geometry;
+mod image;
 mod keyboard;
 mod keys;
 mod layout;
@@ -98,7 +99,7 @@ fn run(args: &[String]) -> i32 {
             1
         }
         "revoke" => {
-            gate::revoke_local(); // works with no overlay at all: a running agent notices on its next step
+            gate::revoke_local(&Config::load()); // works with no overlay at all: a running agent notices on its next step
             Overlay { name: cfg.overlay() }.call(&["revoke"]); // and the overlay, if there is one, closes its card and ends its grant
             println!("pointer taken back");
             0

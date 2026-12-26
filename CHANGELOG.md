@@ -4,8 +4,18 @@ All notable changes to Ghosthand are in this file. The format follows [Keep a Ch
 
 ## [Unreleased]
 
+### Added
+
+- **A revoke pauses a gate that is off.** With `"mode": "off"`, requests show the card again after `ghosthand revoke`, until you press "Resume always allow" on the card. Before, the next request went straight back in. A pause never outlives your login.
+
+### Fixed
+
+- **The ring and tag far away from the pointer.** A keyboard-only run drew them where Ghosthand last put the mouse, up to 10 minutes ago. It can't know where the mouse is now, so it draws nothing. The ring also stops flying in from the top left corner at the start of a run.
+- **Cropped screenshots on a scaled screen.** `shot FILE X Y W H` and the MCP `screenshot` region cut out the wrong area with grim when the scale wasn't 1, so a click aimed from one could miss. Regions are now exact screenshot pixels, and what hangs over the edge is left out.
+
 ### Changed
 
+- Screenshots through grim are packed by Ghosthand itself: about 85 ms instead of 300 for a 2560x1600 screen.
 - The logo generator (`examples/make_logo.rs`) is gone; the icon, banner and screenshot are plain files in `assets/`.
 
 

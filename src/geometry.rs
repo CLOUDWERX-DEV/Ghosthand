@@ -128,6 +128,13 @@ fn env_override() -> Option<Info> {
     Some(Info { name: std::env::var("GHOSTHAND_OUTPUT").unwrap_or_default(), width: w, height: h, scale: scale.parse().ok()? })
 }
 
+/// The name of the output everything here is about, as the compositor calls it. Never takes a screenshot to find out.
+pub fn detected_name() -> Option<String> {
+    let wanted = crate::config::Config::load().output();
+    let info = env_override().or_else(|| detectors().into_iter().find_map(|(_, d)| d(wanted.as_deref()).ok()))?;
+    Some(info.name).filter(|n| !n.is_empty() && n != "X11")
+}
+
 /// An output as { name, width, height, scale }: the size in screenshot pixels, and the scale the compositor reports.
 pub fn output_info(name: Option<&str>) -> Result<Info, String> {
     if let Some(i) = env_override() {

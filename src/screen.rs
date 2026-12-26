@@ -4,9 +4,9 @@
 use std::process::{Command, Stdio};
 
 use crate::config::Config;
+use crate::image::Image;
+pub use crate::image::Region;
 use crate::util::which;
-
-pub type Region = [i64; 4];
 
 fn s(v: &[&str]) -> Vec<String> { v.iter().map(|x| x.to_string()).collect() }
 
@@ -14,7 +14,6 @@ fn s(v: &[&str]) -> Vec<String> { v.iter().map(|x| x.to_string()).collect() }
 pub fn argv(tool: &str, file: &str, region: Option<Region>) -> Option<Vec<String>> {
     let mut a = s(&[tool]);
     match (tool, region) {
-        ("grim", Some([x, y, w, h])) => a.extend(s(&["-g", &format!("{x},{y} {w}x{h}")])),
         ("maim", Some([x, y, w, h])) => a.extend(s(&["-g", &format!("{w}x{h}+{x}+{y}")])),
         ("scrot", r) => {
             a.push("-o".into());
@@ -26,7 +25,7 @@ pub fn argv(tool: &str, file: &str, region: Option<Region>) -> Option<Vec<String
         }
         ("spectacle", None) => a.extend(s(&["-b", "-n", "-f", "-o"])),
         ("gnome-screenshot", None) => a.push("-f".into()),
-        ("spectacle" | "gnome-screenshot", Some(_)) => return None,
+        ("grim" | "spectacle" | "gnome-screenshot", Some(_)) => return None,
         _ => {}
     }
     a.push(file.into());
@@ -58,6 +57,21 @@ fn crop(path: &str, [x, y, w, h]: Region) -> Result<(), String> {
     run(&s(&["convert", path, "-crop", &format!("{w}x{h}+{x}+{y}"), "+repage", path]))
 }
 
+/// The screen through grim, cut and packed here. grim takes regions in logical pixels, everything else in Ghosthand is screenshot pixels, so it
+/// is never asked for one. `output` is the monitor clicks go to; without it grim joins all of them into one picture.
+fn grim(region: Option<Region>, output: Option<&str>) -> Result<Vec<u8>, String> {
+    let capture = |args: &[&str]| -> Result<Vec<u8>, String> {
+        let out = Command::new("grim").args(args).args(["-t", "ppm", "-"]).stdin(Stdio::null()).output().map_err(|e| e.to_string())?;
+        if out.status.success() { Ok(out.stdout) } else { Err(String::from_utf8_lossy(&out.stderr).lines().last().unwrap_or("failed").trim().to_string()) }
+    };
+    let raw = match output {
+        Some(name) => capture(&["-o", name]).or_else(|_| capture(&[]))?,
+        None => capture(&[])?,
+    };
+    let image = Image::from_ppm(&raw)?;
+    match region { Some(r) => image.crop(r)?, None => image }.to_png()
+}
+
 /// Write a PNG of the screen (or of `region`) to `path`.
 pub fn screenshot(path: &str, region: Option<Region>) -> Result<(), String> {
     if let Some(custom) = Config::load().screenshot_command() {
@@ -69,6 +83,13 @@ pub fn screenshot(path: &str, region: Option<Region>) -> Result<(), String> {
     }
     let mut errors = Vec::new();
     for tool in order() {
+        if tool == "grim" {
+            match grim(region, crate::geometry::detected_name().as_deref()).and_then(|png| std::fs::write(path, png).map_err(|e| e.to_string())) {
+                Ok(()) => return Ok(()),
+                Err(e) => errors.push(format!("grim: {e}")),
+            }
+            continue;
+        }
         let direct = argv(tool, path, region);
         let full = direct.clone().or_else(|| argv(tool, path, None)).unwrap_or_default();
         let result = run(&full).and_then(|_| if std::fs::metadata(path).map(|m| m.len() > 0).unwrap_or(false) { Ok(()) } else { Err("empty file".into()) });
@@ -105,7 +126,6 @@ mod tests {
     #[test]
     fn each_tool_asks_for_a_region_in_its_own_words() {
         let r = Some([10, 20, 300, 200]);
-        assert_eq!(argv("grim", "f.png", r).unwrap(), s(&["grim", "-g", "10,20 300x200", "f.png"]));
         assert_eq!(argv("maim", "f.png", r).unwrap(), s(&["maim", "-g", "300x200+10+20", "f.png"]));
         assert_eq!(argv("scrot", "f.png", r).unwrap(), s(&["scrot", "-o", "-a", "10,20,300,200", "f.png"]));
         assert_eq!(argv("import", "f.png", r).unwrap(), s(&["import", "-window", "root", "-crop", "300x200+10+20", "+repage", "f.png"]));
@@ -114,7 +134,8 @@ mod tests {
     }
 
     #[test]
-    fn spectacle_and_gnome_cannot_take_a_region_so_the_caller_crops() {
+    fn grim_spectacle_and_gnome_cannot_take_a_region_so_the_caller_crops() {
+        assert!(argv("grim", "f.png", Some([0, 0, 1, 1])).is_none(), "grim's regions are in logical pixels");
         assert!(argv("spectacle", "f.png", Some([0, 0, 1, 1])).is_none());
         assert!(argv("gnome-screenshot", "f.png", Some([0, 0, 1, 1])).is_none());
         assert_eq!(argv("gnome-screenshot", "f.png", None).unwrap(), s(&["gnome-screenshot", "-f", "f.png"]));

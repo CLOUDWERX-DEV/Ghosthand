@@ -119,7 +119,8 @@ Variants {
                     spacing: Math.round(8 * Theme.scale)
                     Btn { text: qsTr("Deny"); danger: true; onClicked: Gate.deny() }
                     Item { Layout.fillWidth: true }
-                    Btn { visible: !Gate.isSessionAsk; text: qsTr("Allow for %1 min").arg(Gate.grantMinutes); onClicked: Gate.allow(Gate.grantMinutes) }
+                    Btn { visible: Gate.paused; text: qsTr("Resume always allow"); onClicked: Gate.resumeAndAllow() }
+                    Btn { visible: !Gate.isSessionAsk && !Gate.paused; text: qsTr("Allow for %1 min").arg(Gate.grantMinutes); onClicked: Gate.allow(Gate.grantMinutes) }
                     Btn { text: Gate.mode === "notify" ? qsTr("Start now") : qsTr("Allow"); primary: true; onClicked: Gate.allow(0) }
                 }
             }
@@ -131,8 +132,8 @@ Variants {
             readonly property real ring: Math.round(34 * Theme.scale)
             visible: !!Gate.tagShown
             x: Gate.cx || 0; y: Gate.cy || 0
-            Behavior on x { NumberAnimation { duration: 70; easing.type: Easing.OutQuad } }
-            Behavior on y { NumberAnimation { duration: 70; easing.type: Easing.OutQuad } }
+            Behavior on x { enabled: Gate.placed; NumberAnimation { duration: 70; easing.type: Easing.OutQuad } }
+            Behavior on y { enabled: Gate.placed; NumberAnimation { duration: 70; easing.type: Easing.OutQuad } }
 
             Rectangle {
                 x: -follow.ring / 2; y: -follow.ring / 2

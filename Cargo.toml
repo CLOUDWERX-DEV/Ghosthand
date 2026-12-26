@@ -21,6 +21,7 @@ serde_json = { version = "1", features = ["preserve_order"] }
 libc = "0.2"
 libloading = "0.8"
 base64 = "0.22"
+png = "0.18"
 
 [profile.release]
 lto = "thin"
