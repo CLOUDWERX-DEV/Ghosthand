@@ -68,13 +68,14 @@ fn act(list: &[String]) -> Result<(), i32> {
 pub fn play(arena: &Arena) -> i32 {
     let info = match output_info(crate::config::Config::load().output().as_deref()) { Ok(i) => i, Err(e) => { eprintln!("couldn't read the screen: {e}"); return EXIT_FAILED } };
     let ask = SessionRequest { who: WHO.into(), reason: "Playing the arena's games to time the mouse and keyboard. It only clicks and types on its own page.".into(), scope: "mouse and keyboard".into(), seconds: 1800.0, idle: 180.0, countdown: 30 };
+    let had = crate::sessions::current().is_some_and(|s| s.covers(&ask.scope));
     let asked = crate::app::start_session(&ask);
     if asked.code != 0 {
         eprintln!("{}", asked.message);
         return asked.code;
     }
     let code = games(arena, &info).err().unwrap_or(0);
-    crate::sessions::end();
+    if !had { crate::sessions::end(); }
     let results = arena.script.as_ref().and_then(|s| s.lock().ok()).map(|s| s.results.clone()).unwrap_or_default();
     println!("{:<12} {:>9} {:>6} {:>6}  finished", "game", "ms/action", "right", "wrong");
     for r in &results {
