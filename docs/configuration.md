@@ -10,6 +10,9 @@
 | `accent` | `"#3de0ff"` | overlay | The accent colour. |
 | `ring` | `true` | overlay | The ring around the pointer while an agent works. |
 | `tag` | `true` | overlay | The "Agent Control" tag beside it. |
+| `words` | `true` | overlay | The words at the ring in a [conversation](live.md#a-conversation). |
+| `words_seconds` | `6` | overlay | How long an answer stays at least, 1 to 60. A long one stays longer. |
+| `words_size` | `1.0` | overlay | The size of those words, 0.7 to 2. |
 | `ui_scale` | `1.0` | overlay | Scales the card, the pill and the tag, 0.75 to 2. |
 | `pill_position` | `"bottom"` | overlay | Where the session pill sits: `"bottom"` or `"top"`. |
 | `gate` | `"auto"` | CLI | `auto`: the overlay if it answers, else a zenity, yad or kdialog dialog. Or force `overlay` or `dialog`. |

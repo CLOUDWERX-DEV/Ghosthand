@@ -5,3 +5,4 @@ GhostGlyph 1.0 GhostGlyph.qml
 Overlay 1.0 Overlay.qml
 PillWindow 1.0 PillWindow.qml
 SessionPill 1.0 SessionPill.qml
+Words 1.0 Words.qml

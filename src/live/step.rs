@@ -82,6 +82,24 @@ fn moved(then: &Image, now: &Image, (x, y): (f64, f64)) -> bool {
     differ as f64 > MOVED * (a.rgb.len() / 3) as f64
 }
 
+/// The words at the ring come and go by themselves, so they don't count: paint their place around the pointer the same in both. A bit more than
+/// they can take at double size. What's at the pointer itself still counts.
+fn wordless(mut a: Image, mut b: Image, (x, y): (f64, f64)) -> (Image, Image) {
+    const WIDE: f64 = 1000.0;
+    const CLOSE: f64 = 22.0;
+    const FAR: f64 = 190.0;
+    for i in [&mut a, &mut b] {
+        for (from, to) in [(y - FAR, y - CLOSE), (y + CLOSE, y + FAR)] {
+            for row in from.max(0.0) as usize..(to.max(0.0) as usize).min(i.height as usize) {
+                let (l, r) = ((x - WIDE).max(0.0) as usize, ((x + WIDE).max(0.0) as usize).min(i.width as usize));
+                let w = i.width as usize;
+                if l < r { i.rgb[(row * w + l) * 3..(row * w + r) * 3].fill(0); }
+            }
+        }
+    }
+    (a, b)
+}
+
 /// Does more than this share of the screen look different?
 fn changed(before: &Image, now: &Image, share: f64) -> bool {
     if before.rgb.len() != now.rgb.len() { return true }
@@ -175,7 +193,8 @@ impl Hands {
                     }
                     // the same click again, and the last one changed nothing: it's probably beside the target. Let it aim again, closer.
                     if let (true, Some(p), Some((same, before))) = (region == full, at, &self.clicked) {
-                        if same == line.trim() && !changed(before, &screen, CHANGED) {
+                        let still = |a: &Image| { if w.words() { let (a, b) = wordless(a.clone(), screen.clone(), p); !changed(&a, &b, CHANGED) } else { !changed(a, &screen, CHANGED) } };
+                        if same == line.trim() && still(before) {
                             self.misses += 1;
                             if self.misses >= SAME { after = After::End(EXIT_FAILED, format!("'{}' does nothing, {SAME} times in a row", line.trim())) } else { self.zoom = Some(part(full, p)); }
                             self.history.push(format!("{} (not done again: it changed nothing. Look closer and aim again)", line.trim()));

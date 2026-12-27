@@ -16,6 +16,7 @@ const OVERLAY: [(&str, &str); 9] = [
     ("GhostGlyph.qml", include_str!("../overlay/GhostGlyph.qml")),
     ("PillWindow.qml", include_str!("../overlay/PillWindow.qml")),
     ("SessionPill.qml", include_str!("../overlay/SessionPill.qml")),
+    ("Words.qml", include_str!("../overlay/Words.qml")),
     ("Theme.qml", include_str!("../overlay/Theme.qml")),
     ("qmldir", include_str!("../overlay/qmldir")),
     ("shell.qml", include_str!("../overlay/shell.qml")),

@@ -4,6 +4,12 @@ All notable changes to Ghosthand are in this file. The format follows [Keep a Ch
 
 ## [Unreleased]
 
+### Added
+
+- **Live mode can hold a conversation.** `ghosthand live --talk` takes what somebody says as lines of JSON, does it, answers, and keeps listening while it works. "Stop" and "no, the other one" come before the next step. It asks before what can't be undone, pauses when you take the mouse, and keeps its context small. See `docs/live.md`.
+- **Words at the ring**: what it heard, what it's doing, its answer or its question. `words`, `words_seconds` and `words_size` in the config.
+- **Named actions** for a conversation, from a file: `run workspace 3` instead of looking for a button. Arguments are checked and never go through a shell.
+
 ## [0.8.0] - 2026-12-26
 
 ### Added

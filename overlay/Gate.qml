@@ -15,7 +15,8 @@ import Quickshell.Io
 // still shows); countdown (seconds, 2 to 60); grant_minutes (1 to 240); accent (a colour); ui_scale; pill_position ("bottom" or "top").
 // Programs talk to this over IPC (`qs -c ghosthand ipc call ghosthand ...`) and stream the pointer as lines in
 // $XDG_RUNTIME_DIR/ghosthand/stream: "pos X Y OUTPUT", "begin WHO", "end" (logical pixels). A run that reads the screen in between adds
-// "quiet" (the ring alone, calm, so nothing covers what it reads) and "here" (still going, though nothing moved).
+// "quiet" (the ring alone, calm, so nothing covers what it reads) and "here" (still going, though nothing moved). A conversation has words at
+// the ring: "heard TEXT", "step TEXT", "say TEXT", "ask TEXT", "trouble TEXT", and "hush" to clear them.
 Singleton {
     id: root
 
@@ -35,6 +36,9 @@ Singleton {
             property string pill_position: "bottom"
             property bool ring: true
             property bool tag: true
+            property bool words: true
+            property real words_seconds: 6
+            property real words_size: 1.0
         }
     }
     // Optional colours from ~/.config/ghosthand/theme.json: a desktop theme (or you) writes the file and the overlay follows it live, with no
@@ -177,6 +181,23 @@ Singleton {
     property bool quiet: false
     readonly property bool ringOn: !cfg || cfg.ring
     readonly property bool tagOn: (!cfg || cfg.tag) && !quiet
+    // The words at the ring, how long they stay (longer ones longer), and whether they're wanted.
+    property string wordsKind: ""
+    property string wordsText: ""
+    property double wordsUntil: 0
+    readonly property real wordsSize: Math.max(0.7, Math.min(2, cfg && cfg.words_size ? cfg.words_size : 1))
+    readonly property bool wordsOn: (!cfg || cfg.words) && wordsText !== "" && now < wordsUntil
+    function setWords(kind: string, text: string): void {
+        // an answer stays up when it only goes on working or hears something short; a question stays until it's settled
+        const kept = Date.now() < wordsUntil;
+        if (kept && wordsKind === "ask" && kind !== "hush" && kind !== "say" && kind !== "trouble") return;
+        if (kept && kind === "step" && (wordsKind === "say" || wordsKind === "trouble")) return;
+        wordsKind = kind === "hush" ? "" : kind;
+        wordsText = kind === "hush" ? "" : text.slice(0, 400);
+        const least = Math.max(1, Math.min(60, cfg && cfg.words_seconds ? cfg.words_seconds : 6));
+        now = Date.now();
+        wordsUntil = now + 1000 * (kind === "ask" ? 60 : kind === "heard" || kind === "step" ? 3 : Math.max(least, Math.min(30, text.length * 0.07)));
+    }
     readonly property bool cardShown: phase === "asking" || now < toastUntil
 
     Timer {
@@ -193,7 +214,7 @@ Singleton {
         }
     }
 
-    function reset(): void { placed = false; quiet = false; cx = -1; cy = -1; lastSeen = 0; }
+    function reset(): void { placed = false; quiet = false; cx = -1; cy = -1; lastSeen = 0; wordsKind = ""; wordsText = ""; }
 
     // A program asks to take the pointer (and perhaps the keyboard: `sc`, with `what` it will type or press). Returns "allowed" (a standing grant, or the gate is off) or "asking" (poll `status`).
     // A client can ask for a longer wait than the setting, never a shorter one.
@@ -276,6 +297,7 @@ Singleton {
         } else if (p[0] === "begin") begin(p.slice(1).join(" "));
         else if (p[0] === "quiet") quiet = true;
         else if (p[0] === "here") lastSeen = Date.now();
+        else if (["heard", "step", "say", "ask", "trouble", "hush"].includes(p[0])) setWords(p[0], p.slice(1).join(" "));
         else if (p[0] === "end") end();
     }
 

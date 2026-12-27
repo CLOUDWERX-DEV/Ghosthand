@@ -41,6 +41,8 @@ pub trait Stream {
     fn quiet(&mut self) {}
     /// Still here, though nothing moved.
     fn here(&mut self) {}
+    /// Words at the ring, for a conversation: heard, step, say, ask, trouble, or hush to clear them.
+    fn words(&mut self, _kind: &str, _text: &str) {}
 }
 
 /// Where the virtual devices come from: the daemon, or devices of our own.
@@ -66,6 +68,7 @@ impl Stream for FileStream {
     fn end(&mut self) { if let Some(f) = self.0.as_mut() { let _ = writeln!(f, "end"); } }
     fn quiet(&mut self) { if let Some(f) = self.0.as_mut() { let _ = writeln!(f, "quiet"); } }
     fn here(&mut self) { if let Some(f) = self.0.as_mut() { let _ = writeln!(f, "here"); } }
+    fn words(&mut self, kind: &str, text: &str) { if let Some(f) = self.0.as_mut() { let _ = writeln!(f, "{kind} {}", text.split_whitespace().collect::<Vec<_>>().join(" ")); } }
 }
 
 pub struct Services {

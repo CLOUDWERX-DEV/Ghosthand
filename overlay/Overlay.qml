@@ -147,6 +147,7 @@ Variants {
                     NumberAnimation { to: 1.0; duration: 650; easing.type: Easing.InOutSine }
                 }
             }
+            Words { cx: follow.x; cy: follow.y; areaWidth: win.width; areaHeight: win.height }
             Rectangle {
                 id: tag
                 visible: Gate.tagOn

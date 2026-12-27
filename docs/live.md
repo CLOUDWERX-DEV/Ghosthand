@@ -39,6 +39,29 @@ How fast it goes is mostly up to the model. Ghosthand's own part, the picture an
 
 Text on the screen can try to talk a model into things. It's told to ignore that, but a small model may fall for it. Don't leave it alone with a mailbox.
 
+## A conversation
+
+`ghosthand live --talk` is for a program that has a microphone, or a text box. It says what the person said, and Ghosthand does it, answers, and listens while it works. It's one card at the start and one JSON object a line both ways.
+
+In: `{"partial": "open the", "pause": false}` while somebody is talking, `{"heard": "Open the downloads folder."}` when the sentence is complete, and `{"do": "stop"}` with `stop`, `pause`, `resume`, `yes`, `no` or `end`. When stdin closes, it ends.
+
+Out: `{"ready": MODEL}`, `{"state": "listening"}` (or `looking`, `working`, `asking`, `paused`), `{"say": TEXT}`, `{"step": TEXT}`, `{"ask": TEXT}`, `{"answered": true}`, `{"done": TEXT}`, `{"ignored": true}`, `{"error": TEXT}` and `{"context": TOKENS}`.
+
+- **New words come first.** "No, the other one" is heard before the next step, not after the task. "Stop", "wait" and "go on" don't go to the model at all, they work right away.
+- **`"pause": true`** on an unfinished sentence means the person stopped for a moment. The model starts on it already, but nothing is done or said until the finished sentence turns out to be the same.
+- **It asks first.** Before a button named like delete, send or pay, before Return in a chat or a mail, on a command such as `rm` or `sudo`, and before closing something unsaved. Only a yes that comes in after the question counts, once, within 20 seconds. The model never sees the question, so it can't answer it. It goes by names and titles, so it's a help and not a lock. `--confirm never` switches it off, `--confirm changes` asks before everything that isn't just looking.
+- **Your hand pauses it** instead of ending it. "Go on" carries on.
+- **The context stays small.** A finished task is one line, and gone after ten minutes. Old steps and notes drop out. `--context` sets the limit in tokens (6000).
+- **The words are at the ring**: what it heard, what it's doing, its answer or its question. They're on the screen, so the model sees them too and is told they're its own.
+
+`--rules FILE` adds your own words to the rules. `--tips DIR` holds files such as `firefox.md`, and one is read only while that app is in front. `--actions FILE` gives it named actions, which are quicker and surer than clicking:
+
+```json
+{"actions": [{"name": "workspace", "args": ["number"], "help": "go to workspace N", "run": ["niri", "msg", "action", "focus-workspace", "{1}"]}]}
+```
+
+An argument is a `number`, a `word`, a `text`, a `url` or a choice like `left|right`, with a `?` behind it when it's optional. They're checked and handed to the program as they are, never through a shell. `"ask": true` asks the person every time. Give it only what you'd let a stranger do, because text on a page may still talk the model into it.
+
 ## Settings
 
 In `~/.config/ghosthand/config.json`, all optional:

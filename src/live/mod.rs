@@ -57,6 +57,8 @@ pub trait World {
     fn tell(&mut self, text: &str) { self.say(text); }
     /// Is there something new to hear before going on? `sure`: a step is about to be done, so an unfinished sentence has to be waited for.
     fn interrupted(&mut self, _sure: bool) -> bool { false }
+    /// Are there words of its own on the screen, near the pointer?
+    fn words(&self) -> bool { false }
     /// May it do this?
     fn confirm(&mut self, _: &Command) -> Verdict { Verdict::Go }
     /// One of the named actions it was given.
