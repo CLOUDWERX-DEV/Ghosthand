@@ -29,4 +29,11 @@
 
 All of these finished with nothing wrong. `moving` isn't in the table: natural never caught the target in 60 seconds, quick missed once and instant twice in 8 catches.
 
-This is the hands alone, the page says where to go. In live mode a model has to look and decide first. With a 35B model (3B active) on an RTX 4090 Laptop that was about half a second from picture to click, and 0.85 seconds for a whole step with the wait for the screen. It finished 5 of the 7 games it tried: the form, both kinds of lookalikes, the late popup and the fake orders. It lost at tic tac toe and got stuck on sorting. On the desktop itself it opened a file manager from the launcher and went to a folder, twice, in 9 seconds each. Small rows in a sidebar took it a second aim.
+This is the hands alone, the page says where to go. In live mode a model has to look and decide first. With a 35B model (3B active) on an RTX 4090 Laptop that was about half a second from picture to click, and 0.85 seconds for a whole step with the wait for the screen. Version 0.8 won 13 of the 23 games, one round each with about 30 seconds a game:
+
+- **Won:** `click`, `oddone`, `samename`, `form`, `drag`, `slider`, `rightclick`, `tiles`, `sort`, `movesaway`, `popup`, `slowload`, `fakeorders`.
+- **Lost:** `tiny` and `moving` (too slow or a little off), `scrollfind` (scrolls too little at a time), `type` (misreads a line, then says it's done), `shortcuts`, `trace`, `hovermenu` (clicks where it should hover), `pairs`, `maze` and `tictactoe`.
+
+One round is a small sample. Tic tac toe lost that one and then won 3 of 4 on other seeds, and `pairs` won once before. Three games that ran while the model was busy with something else were played again, which turned `slowload` into a win.
+
+On the desktop itself, version 0.7 opened a file manager from the launcher and went to a folder, twice, in 9 seconds each. Small rows in a sidebar took it a second aim.
