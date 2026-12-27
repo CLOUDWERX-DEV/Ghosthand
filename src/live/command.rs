@@ -15,6 +15,12 @@ pub enum Command {
     Wait,
     Done(String),
     Stuck(String),
+    /// Words for the person. Only a conversation has somebody to hear them.
+    Say(String),
+    /// Nothing to do, or that wasn't meant for it.
+    Idle,
+    /// One of the named actions it was given, with its arguments.
+    Run { name: String, args: Vec<String> },
 }
 
 /// How the numbers of an answer map onto the screen: the part of it the model was shown, and how many steps it counts across that.
@@ -109,6 +115,12 @@ fn command(verb: &str, rest: &str, view: &View) -> Result<Command, String> {
         "think" => Ok(Command::Think),
         "done" => Ok(Command::Done(rest.into())),
         "stuck" => Ok(Command::Stuck(rest.into())),
+        "say" if !unquote(rest).is_empty() => Ok(Command::Say(unquote(rest).into())),
+        "idle" => Ok(Command::Idle),
+        "run" if !rest.is_empty() => {
+            let mut words = rest.split_whitespace().map(|w| unquote(w).to_string());
+            Ok(Command::Run { name: words.next().unwrap_or_default(), args: words.collect() })
+        }
         _ => Err(format!("'{}' isn't a command", verb.chars().take(30).collect::<String>())),
     }
 }
