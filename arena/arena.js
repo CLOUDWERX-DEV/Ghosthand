@@ -110,9 +110,11 @@ const post = (path, body) => fetch(path, { method: "POST", headers: { "Content-T
 
 // Script player only: what the next right action is, sent when it changes and a few times a second anyway. The player only acts on a fresh word
 // that this page is in front, so a page that gets covered, and stops talking, stops the player too.
-let told = "", telling = false, spoke = 0;
+let told = "", telling = false, spoke = 0, held = false;
+// A button that is pressed moves a pixel, and that is not a new target: say nothing until it's let go.
+if (script) for (const e of ["pointerdown", "pointerup", "pointercancel"]) addEventListener(e, () => { held = e === "pointerdown"; }, true);
 function tell(me) {
-  if (telling) return;
+  if (telling || held) return;
   const state = JSON.stringify({ game: me.game.id, hits: me.hits, wrong: me.wrong, targets: me.live.targets?.() ?? [], page: view() });
   if (state === told && performance.now() - spoke < 200) return;
   told = state; telling = true; spoke = performance.now();
