@@ -2,6 +2,8 @@
 
 `ghosthand live "open the printer page"` hands a whole task to a model that runs on your own computer. It looks at the screen, says what to do in one short line, and that line runs the moment it's complete. Then the screen settles and it looks again.
 
+It's new and still rough. Short tasks with clear steps work well. Puzzles and anything that needs planning don't, see [benchmarks.md](benchmarks.md). Try it on something harmless first.
+
 ```sh
 ghosthand live check                       # is there a model, can it see, how fast is it
 ghosthand live calibrate                   # which picture size suits it

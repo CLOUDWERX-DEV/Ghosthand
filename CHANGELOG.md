@@ -4,13 +4,13 @@ All notable changes to Ghosthand are in this file. The format follows [Keep a Ch
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-26
+
 ### Added
 
 - **A revoke pauses a gate that is off.** With `"mode": "off"`, requests show the card again after `ghosthand revoke`, until you press "Resume" on the pill that says so, or on the card. Before, the next request went straight back in. A pause never outlives your login.
-
 - **`ghosthand arena`: 23 small games to test a hand on.** Targets, drags, sliders, menus, typing, shortcuts, puzzles, and traps such as a late popup or text that tells you to click the wrong thing. It's a page on this computer only. It keeps score itself, and the same seed gives the same game, so a person, an agent and the next version can be compared. `--script` lets the hands play alone, through the usual card. See `docs/arena.md`, and `docs/benchmarks.md` for the numbers.
-
-- **Live mode.** `ghosthand live "open the printer page"` lets a model on your own computer do a whole task. It looks, answers in short lines, and each one runs as it arrives. `live check` and `live calibrate` test a model without touching anything. Same card, same panic key. See `docs/live.md`.
+- **Live mode (new, still rough).** `ghosthand live "open the printer page"` lets a model on your own computer do a whole task. It looks, answers in short lines, and each one runs as it arrives. `live check` and `live calibrate` test a model without touching anything. Same card, same panic key. See `docs/live.md`.
 - **`settle`** waits until the screen stops changing, instead of an agent guessing `wait 0.8` after every click. About 0.15 seconds when nothing moves. Small things such as a caret or a clock don't hold it up.
 - **Look and act in one call.** The MCP `pointer` tool takes `look`: true and sends back a picture of the result once the screen has settled. Before, that was a second call every time.
 - **Smaller pictures, aimed in their own pixels.** `shot FILE width=1280` and the MCP `width` make a screenshot that's quicker for a model to read, and `in 1280 800` says the positions after it are in that picture. `in 1000 1000` suits models that count from 0 to 1000.
@@ -27,7 +27,6 @@ All notable changes to Ghosthand are in this file. The format follows [Keep a Ch
 - **Screenshots come straight from the compositor** on niri, Hyprland, sway and other wlroots ones: about 60 ms for a finished 2560x1600 PNG and 30 for a part of it, where grim took over 300. grim isn't needed there any more, only as a fallback, and Ghosthand packs its picture itself.
 - **The mouse is the compositor's own virtual pointer** where there is one. It's ready at once and tied to the right monitor. `"pointer": "uinput"` in the config goes back to the device.
 - The logo generator (`examples/make_logo.rs`) is gone; the icon, banner and screenshot are plain files in `assets/`.
-
 
 ## [0.6.0] - 2026-11-27
 

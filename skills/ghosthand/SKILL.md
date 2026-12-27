@@ -176,6 +176,10 @@ The user is watching. A card shows your `--who` and `--reason`, then a tag and r
 - The click lands in the wrong place: re-take a screenshot, compare its size to `ghosthand info`, and recompute. Don't just offset.
 - Nothing happens on click: try `move`, `settle`, then `click`, so the target sees the hover for longer. If an app still misses things, the user can set `"speed": "natural"` in the config.
 
+## Live mode is not for you
+
+`ghosthand live "TASK"` lets a vision model on the user's computer do a task by itself. It's for the user to start. Use your own eyes and actions, and run it only when the user asks for it. While it runs, don't send actions of your own.
+
 ## Keeping this current
 
 The skill, the overlay and the rules for your instructions file ship inside the binary and change between releases. After upgrading, `ghosthand skill install --all` refreshes the skill in every agent that is installed, and `ghosthand rules install` keeps the short rules block in your agents' global instructions files up to date (`ghosthand rules status` and `ghosthand doctor` say what is out of date). `ghosthand overlay` replaces a stale overlay by itself when it starts.
