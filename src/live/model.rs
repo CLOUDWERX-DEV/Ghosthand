@@ -1,7 +1,9 @@
 //! The model behind live mode: any server that speaks the OpenAI chat API over http. The answer is read as it's written, so the first command
 //! runs while the model is still busy with the next.
-use super::Ask;
+use std::sync::mpsc::{channel, Receiver, RecvTimeoutError};
 use std::time::Duration;
+
+use super::{Ask, Line};
 
 use base64::Engine;
 use serde_json::{json, Value};
@@ -46,6 +48,22 @@ pub struct Model {
     pub width: u32,
     pub pixels: bool,
     pub extra: Value,
+    /// What it's told before anything else.
+    pub rules: String,
+}
+
+/// An answer that is being written. Dropping it stops the model at its next word.
+pub struct Asking(Receiver<Result<String, String>>);
+
+impl Asking {
+    pub fn line(&self) -> Result<Line, String> {
+        match self.0.recv_timeout(Duration::from_millis(25)) {
+            Ok(Ok(l)) => Ok(Line::Is(l)),
+            Ok(Err(e)) => Err(e),
+            Err(RecvTimeoutError::Timeout) => Ok(Line::Nothing),
+            Err(RecvTimeoutError::Disconnected) => Ok(Line::Over),
+        }
+    }
 }
 
 /// The model to use from a server's list: the one that's loaded, when it says so, else the first.
@@ -72,6 +90,7 @@ impl Model {
                         width: cfg.number("live_width").unwrap_or(800.0).clamp(320.0, 4096.0) as u32,
                         pixels: cfg.string("live_coordinates").as_deref() == Some("pixels"),
                         extra: cfg.value("live_extra").unwrap_or_else(|| json!({"chat_template_kwargs": {"enable_thinking": false}})),
+                        rules: RULES.into(),
                     });
                 }
                 Err(e) => why = e,
@@ -84,7 +103,7 @@ impl Model {
         let mut b = json!({
             "model": self.name, "stream": true, "temperature": 0, "max_tokens": 300,
             "messages": [
-                {"role": "system", "content": format!("{RULES}\nX goes from 0 (left) to {}, Y from 0 (top) to {}.", if self.pixels { "the width of the picture in pixels" } else { "1000 (right)" }, if self.pixels { "its height" } else { "1000 (bottom)" })},
+                {"role": "system", "content": format!("{}\nX goes from 0 (left) to {}, Y from 0 (top) to {}.", self.rules, if self.pixels { "the width of the picture in pixels" } else { "1000 (right)" }, if self.pixels { "its height" } else { "1000 (bottom)" })},
                 {"role": "user", "content": [
                     {"type": "text", "text": ask.text},
                     {"type": "image_url", "image_url": {"url": format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(png))}}
@@ -96,6 +115,16 @@ impl Model {
         }
         if ask.think { b["chat_template_kwargs"]["enable_thinking"] = json!(true); b["max_tokens"] = json!(THOUGHT); }
         b.to_string()
+    }
+
+    /// Ask from a thread of its own, so whoever asked can listen to something else as well.
+    pub fn start(&self, png: Vec<u8>, ask: &Ask) -> Asking {
+        let (to, from) = channel();
+        let (model, ask) = (self.clone(), Ask { text: ask.text.clone(), think: ask.think });
+        std::thread::spawn(move || {
+            if let Err(e) = model.ask(&png, &ask, |l| Ok(to.send(Ok(l.to_string())).is_ok())) { let _ = to.send(Err(e)); }
+        });
+        Asking(from)
     }
 
     /// Ask, and hand over each complete line of the answer as soon as it's there. `each` says false to stop the model.
@@ -160,7 +189,7 @@ mod tests {
 
     #[test]
     fn extra_fields_go_along_but_never_replace_the_messages() {
-        let m = Model { url: "http://x/v1".into(), name: "m".into(), key: None, width: 800, pixels: false, extra: json!({"top_k": 1, "messages": [], "max_tokens": 50}) };
+        let m = Model { url: "http://x/v1".into(), name: "m".into(), key: None, width: 800, pixels: false, extra: json!({"top_k": 1, "messages": [], "max_tokens": 50}), rules: RULES.into() };
         let b: Value = serde_json::from_str(&m.body(b"abc", &Ask { text: "Task: x".into(), think: false })).unwrap();
         assert_eq!((&b["top_k"], &b["max_tokens"], b["messages"].as_array().unwrap().len()), (&json!(1), &json!(50), 2));
         assert!(b["messages"][1]["content"][1]["image_url"]["url"].as_str().unwrap().ends_with("YWJj"));

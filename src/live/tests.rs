@@ -2,10 +2,10 @@ use super::*;
 use std::collections::VecDeque;
 
 /// Plays the model and the desktop. `answers`: what the model writes, one per look.
-struct Fake { answers: VecDeque<&'static str>, acted: Vec<String>, asked: Vec<String>, sizes: Vec<(u32, u32)>, app: &'static str, looks: usize, moves_at: usize, sessions: usize, codes: VecDeque<i32> }
+struct Fake { lines: VecDeque<String>, answers: VecDeque<&'static str>, acted: Vec<String>, asked: Vec<String>, sizes: Vec<(u32, u32)>, app: &'static str, looks: usize, moves_at: usize, sessions: usize, codes: VecDeque<i32> }
 
 fn fake(answers: &[&'static str]) -> Fake {
-    Fake { answers: answers.iter().copied().collect(), acted: vec![], asked: vec![], sizes: vec![], app: "editor", looks: 0, moves_at: 0, sessions: 99, codes: VecDeque::new() }
+    Fake { lines: VecDeque::new(), answers: answers.iter().copied().collect(), acted: vec![], asked: vec![], sizes: vec![], app: "editor", looks: 0, moves_at: 0, sessions: 99, codes: VecDeque::new() }
 }
 
 impl World for Fake {
@@ -14,12 +14,13 @@ impl World for Fake {
         Ok(Image { width: 1000, height: 500, rgb: vec![if self.looks == self.moves_at { 200 } else { 10 }; 1000 * 500 * 3] })
     }
     fn settle(&mut self) -> Result<(), String> { Ok(()) }
-    fn ask(&mut self, picture: &Image, ask: &Ask, each: &mut dyn FnMut(&mut Self, &str) -> Result<bool, String>) -> Result<(), String> {
+    fn ask(&mut self, picture: &Image, ask: &Ask) -> Result<(), String> {
         self.asked.push(format!("{}{}", if ask.think { "(thinking) " } else { "" }, ask.text));
         self.sizes.push((picture.width, picture.height));
-        for line in self.answers.pop_front().ok_or("no more answers")?.lines() { if !each(self, line)? { break } }
+        self.lines = self.answers.pop_front().ok_or("no more answers")?.lines().map(String::from).collect();
         Ok(())
     }
+    fn line(&mut self) -> Result<Line, String> { Ok(self.lines.pop_front().map_or(Line::Over, Line::Is)) }
     fn act(&mut self, actions: &[String]) -> Outcome {
         self.acted.extend_from_slice(actions);
         let code = self.codes.pop_front().unwrap_or(0);

@@ -13,7 +13,7 @@ use crate::config::Config;
 use crate::image::Image;
 use crate::session::Outcome;
 
-struct Page { child: Child, to: Option<ChildStdin>, from: BufReader<ChildStdout>, model: Model, picture: String, quiet: bool, asked: f64, over: String }
+struct Page { child: Child, to: Option<ChildStdin>, from: BufReader<ChildStdout>, model: Model, asking: Option<super::model::Asking>, picture: String, quiet: bool, asked: f64, over: String }
 
 impl Page {
     fn open(game: &str, seed: &str, model: Model) -> Page {
@@ -21,7 +21,7 @@ impl Page {
         let level = std::env::var("LEVEL").unwrap_or("1".into());
         let mut child = Command::new("node").args([&format!("{root}/dev/headless.mjs"), &format!("{root}/target/release/ghosthand"), game, seed, &level])
             .stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
-        let mut page = Page { to: child.stdin.take(), from: BufReader::new(child.stdout.take().unwrap()), child, model, picture: std::env::temp_dir().join(format!("gh-bench-{game}-{seed}-{}.png", std::process::id())).display().to_string(), quiet: std::env::var("QUIET").is_ok(), asked: 0.0, over: String::new() };
+        let mut page = Page { to: child.stdin.take(), from: BufReader::new(child.stdout.take().unwrap()), child, model, asking: None, picture: std::env::temp_dir().join(format!("gh-bench-{game}-{seed}-{}.png", std::process::id())).display().to_string(), quiet: std::env::var("QUIET").is_ok(), asked: 0.0, over: String::new() };
         assert_eq!(page.hear(), "ready");
         page
     }
@@ -38,12 +38,14 @@ impl World for Page {
         Image::from_png(&std::fs::read(&p).map_err(|e| e.to_string())?)
     }
     fn settle(&mut self) -> Result<(), String> { std::thread::sleep(std::time::Duration::from_millis(200)); Ok(()) }
-    fn ask(&mut self, picture: &Image, ask: &super::Ask, each: &mut dyn FnMut(&mut Self, &str) -> Result<bool, String>) -> Result<(), String> {
-        let (model, begun) = (self.model.clone(), Instant::now());
-        let r = model.ask(&picture.to_png()?, ask, |line| each(self, line));
+    fn ask(&mut self, picture: &Image, ask: &super::Ask) -> Result<(), String> { self.asking = Some(self.model.start(picture.to_png()?, ask)); Ok(()) }
+    fn line(&mut self) -> Result<super::Line, String> {
+        let begun = Instant::now();
+        let r = self.asking.as_ref().map_or(Ok(super::Line::Over), super::model::Asking::line);
         self.asked += begun.elapsed().as_secs_f64();
         r
     }
+    fn hush(&mut self) { self.asking = None; }
     fn act(&mut self, actions: &[String]) -> Outcome { self.tell(json!({"act": actions})); Outcome::default() }
     fn app(&mut self) -> String { "browser".into() }
     fn allowed(&mut self) -> Result<(), String> {

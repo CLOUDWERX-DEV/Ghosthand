@@ -4,8 +4,8 @@ use std::time::Instant;
 
 use serde_json::{json, Value};
 
-use super::model::Model;
-use super::{command, run, Ask, Limits, World};
+use super::model::{Asking, Model};
+use super::{command, run, Ask, Limits, Line, World};
 use crate::config::Config;
 use crate::gate::{EXIT_FAILED, EXIT_USAGE};
 use crate::image::Image;
@@ -14,12 +14,15 @@ use crate::util::{pause, Stop};
 
 const HELP: &str = "ghosthand live [--steps N] [--minutes N] TASK   let a model on your computer do a task, looking at the screen as it goes
 ghosthand live check                             which model it would use, whether that can see, and how fast it answers
-ghosthand live calibrate                         try picture sizes and ways to count, and say which suits the model best";
-const SCOPE: &str = "mouse and keyboard";
+ghosthand live calibrate                         try picture sizes and ways to count, and say which suits the model best
+ghosthand live --talk [--rules FILE] [--actions FILE] [--tips DIR] [--context TOKENS] [--confirm risky|never|changes] [--steps N] [--minutes N]
+                                                 a conversation: what the person says comes in on stdin and what it does goes out on stdout, as
+                                                 lines of JSON. For programs that listen to a microphone";
+pub(super) const SCOPE: &str = "mouse and keyboard";
 /// What live mode never looks at unless `live_avoid` in the config says otherwise.
 const PRIVATE: [&str; 5] = ["keepass", "bitwarden", "1password", "proton-pass", "keywerx"];
 
-struct Real { cfg: Config, svc: Services, model: Model, did: Vec<String> }
+pub(super) struct Real { pub cfg: Config, pub svc: Services, pub model: Model, pub did: Vec<String>, pub asking: Option<Asking> }
 
 impl World for Real {
     fn look(&mut self) -> Result<Image, String> { self.svc.stream.borrow_mut().here(); crate::screen::picture() }
@@ -32,10 +35,9 @@ impl World for Real {
             Ok(_) => Ok(()),
         }
     }
-    fn ask(&mut self, picture: &Image, ask: &Ask, each: &mut dyn FnMut(&mut Self, &str) -> Result<bool, String>) -> Result<(), String> {
-        let model = self.model.clone();
-        model.ask(&picture.to_png()?, ask, |line| each(self, line))
-    }
+    fn ask(&mut self, picture: &Image, ask: &Ask) -> Result<(), String> { self.asking = Some(self.model.start(picture.to_png()?, ask)); Ok(()) }
+    fn line(&mut self) -> Result<Line, String> { self.asking.as_ref().map_or(Ok(Line::Over), Asking::line) }
+    fn hush(&mut self) { self.asking = None; }
     fn act(&mut self, actions: &[String]) -> Outcome {
         self.did.extend_from_slice(actions);
         crate::session::execute("Live", "live mode", 0, actions, &mut self.svc, &self.cfg, crate::layout::current())
@@ -53,7 +55,7 @@ impl Real {
     fn why(&self) -> String { if self.svc.hand.load(std::sync::atomic::Ordering::Relaxed) { crate::session::YOURS.into() } else { "taken back".into() } }
 }
 
-fn limits(cfg: &Config) -> Limits {
+pub(super) fn limits(cfg: &Config) -> Limits {
     Limits {
         steps: cfg.number("live_steps").unwrap_or(40.0).clamp(1.0, 1000.0) as usize,
         seconds: cfg.number("live_minutes").unwrap_or(5.0).clamp(0.5, 240.0) * 60.0,
@@ -69,6 +71,7 @@ fn fail(code: i32, text: &str) -> i32 { eprintln!("{text}"); code }
 
 pub fn main(args: &[String]) -> i32 {
     let cfg = Config::load();
+    if args.first().is_some_and(|a| a == "--talk") { return super::talk_cli::main(cfg, &args[1..]) }
     let mut limits = limits(&cfg);
     let mut words = args;
     while let [flag, rest @ ..] = words {
@@ -101,7 +104,7 @@ pub fn main(args: &[String]) -> i32 {
     svc.held = true;
     { let mut s = svc.stream.borrow_mut(); s.begin("Live"); s.quiet(); }
     let hand = (svc.info)().ok().and_then(|i| crate::session::watch(&svc, &i));
-    let mut real = Real { cfg, svc, model, did: Vec::new() };
+    let mut real = Real { cfg, svc, model, did: Vec::new(), asking: None };
     let outcome = run(&task, &limits, &mut real);
     drop(hand);
     real.svc.stream.borrow_mut().end();

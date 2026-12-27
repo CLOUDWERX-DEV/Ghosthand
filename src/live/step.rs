@@ -2,7 +2,7 @@
 use std::time::Instant;
 
 use super::command::{self, Command, Keys, View};
-use super::{Ask, Limits, World};
+use super::{Ask, Limits, Line, World};
 use crate::gate::{EXIT_FAILED, EXIT_REVOKED, EXIT_USAGE};
 use crate::image::{Image, Region};
 
@@ -111,9 +111,9 @@ impl Hands {
         let ask = Ask { text: question(self, region != full), think: std::mem::take(&mut self.think) };
         let (mut after, mut count, mut odd) = (After::Look, 0usize, None::<String>);
         let (mut noted, mut spoke, mut acted) = (false, false, false);
-        let answer = w.ask(&shown, &ask, &mut |w, line| {
+        let mut each = |w: &mut W, line: &str| -> Result<bool, String> {
             let Some(parsed) = command::parse(line, &view) else { return Ok(true) };
-            if w.interrupted() { after = After::Cut; return Ok(false) }
+            if w.interrupted(true) { after = After::Cut; return Ok(false) }
             count += 1;
             let command = match parsed {
                 Ok(c) => c,
@@ -141,7 +141,7 @@ impl Hands {
                         Verdict::No(why) => { self.history.push(format!("{} (not done: {why})", line.trim())); return Ok(false) }
                         Verdict::Go | Verdict::Asked => {}
                     }
-                    if w.interrupted() { after = After::Cut; return Ok(false) }
+                    if w.interrupted(true) { after = After::Cut; return Ok(false) }
                     if let Err(e) = w.allowed() { after = After::End(EXIT_REVOKED, e); return Ok(false) }
                     match w.run(&name, &args) {
                         Ok(said) => {
@@ -182,7 +182,7 @@ impl Hands {
                             return Ok(false);
                         }
                     }
-                    if w.interrupted() { after = After::Cut; return Ok(false) }
+                    if w.interrupted(true) { after = After::Cut; return Ok(false) }
                     if let Err(e) = w.allowed() { after = After::End(EXIT_REVOKED, e); return Ok(false) }
                     let o = w.act(&actions);
                     self.touched = true;
@@ -207,8 +207,22 @@ impl Hands {
                 }
             }
             Ok(count < PER_LOOK)
-        });
+        };
+        let mut heard = false;
+        let mut answer = || -> Result<(), String> {
+            w.ask(&shown, &ask)?;
+            loop {
+                match w.line()? {
+                    Line::Is(l) => if !each(w, &l)? { return Ok(()) },
+                    Line::Over => return Ok(()),
+                    Line::Nothing => if w.interrupted(false) { heard = true; return Ok(()) },
+                }
+            }
+        };
+        let answer = answer();
+        w.hush();
         answer.map_err(|e| (EXIT_FAILED, e))?;
+        if heard { after = After::Cut; }
         self.only_spoke = spoke && !acted;
         if count == 0 && !noted && !spoke && !matches!(after, After::Cut) { odd = Some("your answer was empty".into()); }
         if let Some(e) = odd { self.history.push(format!("(that wasn't understood: {e})")); }

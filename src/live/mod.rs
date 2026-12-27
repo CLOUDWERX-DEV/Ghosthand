@@ -3,10 +3,15 @@
 //!
 //! It goes through the same gate as everything else: one card for the whole task, the pill while it runs, the panic key stops it.
 mod cli;
+mod actions;
 mod command;
+mod confirm;
+mod context;
 mod http;
 mod model;
 mod step;
+mod talk;
+mod talk_cli;
 
 use std::time::Instant;
 
@@ -24,12 +29,20 @@ pub struct Limits { pub steps: usize, pub seconds: f64, pub careful: bool, pub a
 /// `think`: let it reason before it answers, which takes seconds instead of a fraction of one.
 pub struct Ask { pub text: String, pub think: bool }
 
+/// What came of waiting for the model.
+pub enum Line { Is(String), Nothing, Over }
+
 /// What live mode needs from the machine, so tests can play all the parts.
 pub trait World {
     fn look(&mut self) -> Result<Image, String>;
     /// Wait until the screen stops moving. An error means it was taken back.
     fn settle(&mut self) -> Result<(), String>;
-    fn ask(&mut self, picture: &Image, ask: &Ask, each: &mut dyn FnMut(&mut Self, &str) -> Result<bool, String>) -> Result<(), String>;
+    /// Put a question to the model. Its answer comes from `line`.
+    fn ask(&mut self, picture: &Image, ask: &Ask) -> Result<(), String>;
+    /// The next line of the answer, waiting a moment for it.
+    fn line(&mut self) -> Result<Line, String>;
+    /// The rest of the answer isn't needed.
+    fn hush(&mut self) {}
     fn act(&mut self, actions: &[String]) -> Outcome;
     /// The app that has the focus.
     fn app(&mut self) -> String;
@@ -42,8 +55,8 @@ pub trait World {
     // The rest is for a conversation. A single task has nobody to talk to.
     /// Words for the person.
     fn tell(&mut self, text: &str) { self.say(text); }
-    /// Is there something new to hear before going on?
-    fn interrupted(&mut self) -> bool { false }
+    /// Is there something new to hear before going on? `sure`: a step is about to be done, so an unfinished sentence has to be waited for.
+    fn interrupted(&mut self, _sure: bool) -> bool { false }
     /// May it do this?
     fn confirm(&mut self, _: &Command) -> Verdict { Verdict::Go }
     /// One of the named actions it was given.
@@ -96,3 +109,5 @@ fn question(task: &str, history: &[String], zoomed: bool, claimed: Option<&str>)
 mod bench;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod talk_tests;
