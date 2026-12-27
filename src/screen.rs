@@ -78,8 +78,8 @@ pub fn direct() -> Result<Image, String> {
         return Err("not a Wayland session".into());
     }
     let output = Config::load().output();
-    crate::wl::capture(output.as_deref(), false).or_else(|e| match crate::geometry::detected_name() {
-        Some(name) if output.as_deref() != Some(name.as_str()) => crate::wl::capture(Some(&name), false),
+    crate::wl::capture(output.as_deref(), false, None).or_else(|e| match crate::geometry::detected_name() {
+        Some(name) if output.as_deref() != Some(name.as_str()) => crate::wl::capture(Some(&name), false, None),
         _ => Err(e),
     })
 }

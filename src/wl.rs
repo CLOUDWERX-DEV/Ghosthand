@@ -190,13 +190,17 @@ impl Wayland {
         Ok(())
     }
 
-    fn capture(&mut self, name: Option<&str>, cursor: bool) -> Result<Image, String> {
+    /// `part`: x, y, width and height in logical pixels, or the whole output.
+    fn capture(&mut self, name: Option<&str>, cursor: bool, part: Option<[i32; 4]>) -> Result<Image, String> {
         let at = self.pick(name)?;
         if self.state.outputs[at].turned { return Err("a turned output".into()) }
         let qh = self.queue.handle();
         let manager: ZwlrScreencopyManagerV1 = self.globals.bind(&qh, 3..=3, ()).map_err(|e| e.to_string())?;
         (self.state.format, self.state.asked, self.state.ready, self.state.failed, self.state.flipped) = (None, false, false, false, false);
-        let frame = manager.capture_output(cursor as i32, &self.outputs[at], &qh, ());
+        let frame = match part {
+            Some([x, y, w, h]) => manager.capture_output_region(cursor as i32, &self.outputs[at], x, y, w, h, &qh, ()),
+            None => manager.capture_output(cursor as i32, &self.outputs[at], &qh, ()),
+        };
         let result = (|| {
             self.until(|s| s.asked || s.failed)?;
             let shape = self.state.format.ok_or("no picture on offer")?;
@@ -236,7 +240,7 @@ fn with<T>(f: impl Fn(&mut Wayland) -> Result<T, String>) -> Result<T, String> {
 
 pub fn info(name: Option<&str>) -> Result<Info, String> { with(|w| w.info(name)) }
 
-pub fn capture(name: Option<&str>, cursor: bool) -> Result<Image, String> { with(|w| w.capture(name, cursor)) }
+pub fn capture(name: Option<&str>, cursor: bool, part: Option<[i32; 4]>) -> Result<Image, String> { with(|w| w.capture(name, cursor, part)) }
 
 /// A pointer of our own on one output. It takes the same events as the uinput device.
 pub struct VirtualPointer {

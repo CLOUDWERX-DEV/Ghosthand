@@ -70,6 +70,7 @@ impl Pointer {
     }
 
     pub fn put(&mut self, x: f64, y: f64) -> io::Result<()> {
+        crate::hand::acted();
         self.x = x;
         self.y = y;
         self.known = true;
@@ -106,6 +107,7 @@ impl Pointer {
     }
 
     pub fn button(&mut self, code: u16, is_down: bool) -> io::Result<()> {
+        crate::hand::acted();
         if is_down { self.down.insert(code); } else { self.down.remove(&code); }
         self.sink.send(&[(EV_KEY, code, is_down as i32)])
     }

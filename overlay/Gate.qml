@@ -14,7 +14,8 @@ import Quickshell.Io
 // mode "ask" (default: must be allowed, no answer is a no) | "notify" (a countdown that goes ahead unless you deny) | "off" (no card, the tag
 // still shows); countdown (seconds, 2 to 60); grant_minutes (1 to 240); accent (a colour); ui_scale; pill_position ("bottom" or "top").
 // Programs talk to this over IPC (`qs -c ghosthand ipc call ghosthand ...`) and stream the pointer as lines in
-// $XDG_RUNTIME_DIR/ghosthand/stream: "pos X Y OUTPUT", "begin WHO", "end" (logical pixels).
+// $XDG_RUNTIME_DIR/ghosthand/stream: "pos X Y OUTPUT", "begin WHO", "end" (logical pixels). A run that reads the screen in between adds
+// "quiet" (the ring alone, calm, so nothing covers what it reads) and "here" (still going, though nothing moved).
 Singleton {
     id: root
 
@@ -32,6 +33,8 @@ Singleton {
             property string accent: ""
             property real ui_scale: 1.0
             property string pill_position: "bottom"
+            property bool ring: true
+            property bool tag: true
         }
     }
     // Optional colours from ~/.config/ghosthand/theme.json: a desktop theme (or you) writes the file and the overlay follows it live, with no
@@ -170,7 +173,10 @@ Singleton {
         return (sc.indexOf("mouse") < 0 || t < grantedUntil) && (sc.indexOf("keyboard") < 0 || t < grantedKeysUntil);
     }
     // The tag shows while a program is driving and its last position is fresh (a program that died never leaves it behind).
-    readonly property bool tagShown: phase === "active" && cx >= 0 && now - lastSeen < 3500
+    readonly property bool tagShown: phase === "active" && cx >= 0 && now - lastSeen < (quiet ? 10000 : 3500)
+    property bool quiet: false
+    readonly property bool ringOn: !cfg || cfg.ring
+    readonly property bool tagOn: (!cfg || cfg.tag) && !quiet
     readonly property bool cardShown: phase === "asking" || now < toastUntil
 
     Timer {
@@ -187,7 +193,7 @@ Singleton {
         }
     }
 
-    function reset(): void { placed = false; cx = -1; cy = -1; lastSeen = 0; }
+    function reset(): void { placed = false; quiet = false; cx = -1; cy = -1; lastSeen = 0; }
 
     // A program asks to take the pointer (and perhaps the keyboard: `sc`, with `what` it will type or press). Returns "allowed" (a standing grant, or the gate is off) or "asking" (poll `status`).
     // A client can ask for a longer wait than the setting, never a shorter one.
@@ -242,7 +248,7 @@ Singleton {
     }
 
     function begin(name: string): void {
-        if (decision !== "allowed") return; // only after an allowed ask
+        if (decision !== "allowed" && !sessionOn) return; // only after an allowed ask, or in a session
         who = name || who;
         phase = "active";
     }
@@ -268,6 +274,8 @@ Singleton {
             now = lastSeen;
             if (!placed) Qt.callLater(() => { if (root.cx >= 0) root.placed = true; });
         } else if (p[0] === "begin") begin(p.slice(1).join(" "));
+        else if (p[0] === "quiet") quiet = true;
+        else if (p[0] === "here") lastSeen = Date.now();
         else if (p[0] === "end") end();
     }
 

@@ -1,5 +1,6 @@
 //! Ghosthand: a real hand on a real pointer and keyboard for coding agents, with a gate in front of them.
 mod actions;
+mod activity;
 mod app;
 mod arena;
 mod config;
@@ -8,6 +9,7 @@ mod dialog;
 mod doctor;
 mod gate;
 mod geometry;
+mod hand;
 mod image;
 mod keyboard;
 mod keys;
@@ -44,6 +46,7 @@ usage:
   ghosthand status                  idle | asking | active | allowed | denied | timeout | revoked
   ghosthand arena [--script]        small games that time a hand on the mouse and keyboard, with scores (--script: the hands alone play them)
   ghosthand live "TASK"             let a model on your computer do a task, looking at the screen as it goes (live check, live calibrate)
+  ghosthand activity [N|clear]      what agents did with the mouse and keyboard (typed text is never kept, only its length)
   ghosthand mcp                     serve the tools to an agent over MCP (stdio)
   ghosthand skill [install [DIR|--all]]   print the agent skill, or install it (default DIR: ~/.claude/skills; --all: every agent skills folder that exists)
   ghosthand rules [install|remove|status] [FILE...]   the short rules block for an agent's global instructions file (print it, or keep it up to date in place)
@@ -123,6 +126,7 @@ fn run(args: &[String]) -> i32 {
         "session" => session_cmd(&args[1..]),
         "arena" => arena::run(&args[1..]),
         "live" => live::main(&args[1..]),
+        "activity" => activity::run(&args[1..]),
         "mcp" => mcp::serve(std::io::stdin().lock(), std::io::stdout(), mcp::Backend::real()),
         "daemon" => daemon::serve(std::time::Duration::from_secs(cfg.daemon_idle_seconds())),
         _ => {

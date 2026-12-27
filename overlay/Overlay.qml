@@ -136,18 +136,20 @@ Variants {
             Behavior on y { enabled: Gate.placed; NumberAnimation { duration: 70; easing.type: Easing.OutQuad } }
 
             Rectangle {
+                visible: Gate.ringOn
                 x: -follow.ring / 2; y: -follow.ring / 2
                 width: follow.ring; height: follow.ring; radius: width / 2
                 color: "transparent"
                 border.width: 2; border.color: Qt.alpha(Theme.accent, 0.8)
                 SequentialAnimation on scale {
-                    running: follow.visible; loops: Animation.Infinite
+                    running: follow.visible && !Gate.quiet; loops: Animation.Infinite
                     NumberAnimation { to: 1.18; duration: 650; easing.type: Easing.InOutSine }
                     NumberAnimation { to: 1.0; duration: 650; easing.type: Easing.InOutSine }
                 }
             }
             Rectangle {
                 id: tag
+                visible: Gate.tagOn
                 x: Math.round(18 * Theme.scale)
                 y: Math.round(20 * Theme.scale)
                 // Keep the tag on screen when the pointer is at the right or bottom edge.

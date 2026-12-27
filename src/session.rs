@@ -4,6 +4,8 @@
 use std::cell::RefCell;
 use std::io::Write;
 use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 
 use crate::actions::{self, Ctx};
 use crate::config::Config;
@@ -35,6 +37,10 @@ pub trait Stream {
     fn begin(&mut self, who: &str);
     fn pos(&mut self, x: f64, y: f64, output: &str);
     fn end(&mut self);
+    /// A run that looks at the screen in between: only the ring, no tag over what it's reading.
+    fn quiet(&mut self) {}
+    /// Still here, though nothing moved.
+    fn here(&mut self) {}
 }
 
 /// Where the virtual devices come from: the daemon, or devices of our own.
@@ -58,6 +64,8 @@ impl Stream for FileStream {
     fn begin(&mut self, who: &str) { if let Some(f) = self.0.as_mut() { let _ = writeln!(f, "begin {who}"); } }
     fn pos(&mut self, x: f64, y: f64, output: &str) { if let Some(f) = self.0.as_mut() { let _ = writeln!(f, "pos {x:.1} {y:.1} {output}"); } }
     fn end(&mut self) { if let Some(f) = self.0.as_mut() { let _ = writeln!(f, "end"); } }
+    fn quiet(&mut self) { if let Some(f) = self.0.as_mut() { let _ = writeln!(f, "quiet"); } }
+    fn here(&mut self) { if let Some(f) = self.0.as_mut() { let _ = writeln!(f, "here"); } }
 }
 
 pub struct Services {
@@ -69,10 +77,41 @@ pub struct Services {
     /// Was the pointer taken back since the run started? A file check: no process is spawned between steps.
     pub revoked: Box<dyn Fn() -> bool>,
     pub gate_patience: Option<f64>,
+    /// Your hand wins: seconds of movement that take the mouse back, or None to not watch for it.
+    pub hand_seconds: Option<f64>,
+    /// Set when that happened. `revoked` looks at it too.
+    pub hand: Arc<AtomicBool>,
+    /// Several runs that belong together (live mode): whoever set this begins and ends the stream, watches for the hand and keeps the activity.
+    pub held: bool,
+    /// Note runs down in the activity list.
+    pub activity: bool,
+}
+
+/// What a run that stopped because of the person says.
+pub const YOURS: &str = "you moved the mouse, so it's yours again";
+
+/// Watch for the person's own mouse. The ring follows it, so it never sits where the cursor isn't.
+pub fn watch(svc: &Services, info: &Info) -> Option<crate::hand::Watch> {
+    let (needed, name) = (svc.hand_seconds?, info.name.clone());
+    let mut stream = FileStream::open();
+    Some(crate::hand::Watch::start(info.clone(), needed, svc.hand.clone(), move |x, y| stream.pos(x, y, &name)))
 }
 
 /// Run the actions. The outcome's code is the exit code (0 done, see gate.rs for the rest).
 pub fn execute(who: &str, reason: &str, countdown: u32, raw: &[String], svc: &mut Services, cfg: &Config, lay: &Layout) -> Outcome {
+    let begun = crate::util::now();
+    let outcome = perform(who, reason, countdown, raw, svc, cfg, lay);
+    if svc.activity && !svc.held && outcome.code != EXIT_USAGE {
+        if let Ok(steps) = actions::parse_all(raw, lay, cfg) {
+            if actions::touches_input(&steps) {
+                crate::activity::note(&crate::activity::Entry { who, why: reason, scope: &actions::scope(&steps), actions: raw, begun, code: outcome.code });
+            }
+        }
+    }
+    outcome
+}
+
+fn perform(who: &str, reason: &str, countdown: u32, raw: &[String], svc: &mut Services, cfg: &Config, lay: &Layout) -> Outcome {
     let mut steps = match actions::parse_all(raw, lay, cfg) {
         Ok(s) => s,
         Err(e) => return fail(EXIT_USAGE, e),
@@ -120,7 +159,8 @@ pub fn execute(who: &str, reason: &str, countdown: u32, raw: &[String], svc: &mu
         }
     }
     let stream = svc.stream.clone();
-    stream.borrow_mut().begin(who);
+    if !svc.held { stream.borrow_mut().begin(who); }
+    let _hand = if svc.held { None } else { watch(svc, &info) };
     let (mut pointer, mut keyboard, mut done) = (None::<Pointer>, None::<Keyboard>, 0usize);
     svc.devices.warm(actions::uses_pointer(&steps), actions::uses_keyboard(&steps)); // only now that it is allowed
     let outcome = (|| -> Result<(), Stop> {
@@ -141,13 +181,13 @@ pub fn execute(who: &str, reason: &str, countdown: u32, raw: &[String], svc: &mu
     })();
     if let Some(k) = keyboard { k.close(); }
     if let Some(p) = pointer { p.close(); }
-    stream.borrow_mut().end();
+    if !svc.held { stream.borrow_mut().end(); }
     if in_session {
         crate::sessions::touch();
     }
     match outcome {
         Ok(()) => Outcome { printed: out, hint, ..Default::default() },
-        Err(Stop::Revoked) => Outcome { code: EXIT_REVOKED, message: format!("Ghosthand: taken back after {done} of {} actions.", steps.len()), printed: out, hint: String::new() },
+        Err(Stop::Revoked) => Outcome { code: EXIT_REVOKED, message: format!("Ghosthand: taken back after {done} of {} actions{}.", steps.len(), if svc.hand.load(Ordering::Relaxed) { format!(" ({YOURS})") } else { String::new() }), printed: out, hint: String::new() },
         Err(Stop::Failed(e)) => Outcome { code: EXIT_FAILED, message: format!("action {} failed: {e}", done + 1), printed: out, hint },
     }
 }
@@ -240,6 +280,10 @@ mod tests {
             stream: Rc::new(RefCell::new(Rec(log.clone()))),
             revoked: Box::new(|| false),
             gate_patience: Some(0.2),
+            hand_seconds: None,
+            hand: Default::default(),
+            held: false,
+            activity: false,
         };
         T { svc, asked, made, stream: log, p, k }
     }

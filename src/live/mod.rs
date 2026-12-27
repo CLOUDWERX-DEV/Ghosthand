@@ -39,8 +39,8 @@ pub trait World {
     fn act(&mut self, actions: &[String]) -> Outcome;
     /// The app that has the focus.
     fn app(&mut self) -> String;
-    /// Is the session still on?
-    fn allowed(&mut self) -> bool;
+    /// Is it still allowed to go on? An error says why not.
+    fn allowed(&mut self) -> Result<(), String>;
     fn say(&mut self, line: &str);
     /// The width of the picture the model gets, and whether it counts in that picture's pixels.
     fn picture(&self) -> (u32, bool);
@@ -84,7 +84,7 @@ pub fn run<W: World>(task: &str, limits: &Limits, w: &mut W) -> Outcome {
         Outcome { code, message: if code == 0 { String::new() } else { text }, ..Default::default() }
     };
     for step in 0..limits.steps {
-        if !w.allowed() { return end(w, EXIT_REVOKED, "the session is over".into(), step) }
+        if let Err(e) = w.allowed() { return end(w, EXIT_REVOKED, e, step) }
         if begun.elapsed().as_secs_f64() > limits.seconds { return end(w, EXIT_FAILED, "out of time".into(), step) }
         let app = w.app();
         if limits.avoid.iter().any(|a| !a.is_empty() && app.to_lowercase().contains(&a.to_lowercase())) {
@@ -137,7 +137,7 @@ pub fn run<W: World>(task: &str, limits: &Limits, w: &mut W) -> Outcome {
                             return Ok(false);
                         }
                     }
-                    if !w.allowed() { after = After::End(EXIT_REVOKED, "the session is over".into()); return Ok(false) }
+                    if let Err(e) = w.allowed() { after = After::End(EXIT_REVOKED, e); return Ok(false) }
                     let o = w.act(&actions);
                     match o.code {
                         0 => {

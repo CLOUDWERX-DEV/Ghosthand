@@ -58,6 +58,10 @@ impl Config {
     /// None: the speed decides.
     pub fn type_delay_seconds(&self) -> Option<f64> { self.number("type_delay_ms").map(|ms| ms.clamp(0.0, 500.0) / 1000.0) }
 
+    /// How long the person has to move the mouse before it's theirs again, in seconds. None: that's switched off.
+    pub fn hand_seconds(&self) -> Option<f64> { self.flag("hand_wins", true).then(|| self.number("hand_seconds").unwrap_or(0.6).clamp(0.3, 3.0)) }
+    /// Keep a list of what agents did (activity.rs).
+    pub fn activity(&self) -> bool { self.flag("activity", true) }
     /// "ask" (default), "notify" or "off".
     pub fn mode(&self) -> String {
         match self.string("mode").as_deref() {

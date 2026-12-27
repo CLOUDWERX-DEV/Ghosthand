@@ -26,7 +26,7 @@ impl World for Fake {
         Outcome { code, message: if code == 0 { String::new() } else { "no such key".into() }, ..Default::default() }
     }
     fn app(&mut self) -> String { self.app.into() }
-    fn allowed(&mut self) -> bool { self.sessions = self.sessions.saturating_sub(1); self.sessions > 0 }
+    fn allowed(&mut self) -> Result<(), String> { self.sessions = self.sessions.saturating_sub(1); if self.sessions > 0 { Ok(()) } else { Err("the session is over".into()) } }
     fn say(&mut self, _: &str) {}
     fn picture(&self) -> (u32, bool) { (500, false) }
 }

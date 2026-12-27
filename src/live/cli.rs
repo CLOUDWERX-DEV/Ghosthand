@@ -19,15 +19,15 @@ const SCOPE: &str = "mouse and keyboard";
 /// What live mode never looks at unless `live_avoid` in the config says otherwise.
 const PRIVATE: [&str; 5] = ["keepass", "bitwarden", "1password", "proton-pass", "keywerx"];
 
-struct Real { cfg: Config, svc: Services, model: Model }
+struct Real { cfg: Config, svc: Services, model: Model, did: Vec<String> }
 
 impl World for Real {
-    fn look(&mut self) -> Result<Image, String> { crate::screen::picture() }
+    fn look(&mut self) -> Result<Image, String> { self.svc.stream.borrow_mut().here(); crate::screen::picture() }
     fn settle(&mut self) -> Result<(), String> {
         if crate::screen::direct().is_err() { pause(crate::settle::BLIND); return Ok(()) }
         let revoked = &self.svc.revoked;
         match crate::settle::settle(1.5, crate::screen::direct, &mut || if revoked() { Err(Stop::Revoked) } else { Ok(()) }, pause) {
-            Err(Stop::Revoked) => Err("taken back".into()),
+            Err(Stop::Revoked) => Err(self.why()),
             Err(Stop::Failed(e)) => Err(e),
             Ok(_) => Ok(()),
         }
@@ -37,12 +37,20 @@ impl World for Real {
         model.ask(&picture.to_png()?, text, |line| each(self, line))
     }
     fn act(&mut self, actions: &[String]) -> Outcome {
+        self.did.extend_from_slice(actions);
         crate::session::execute("Live", "live mode", 0, actions, &mut self.svc, &self.cfg, crate::layout::current())
     }
     fn app(&mut self) -> String { crate::windows::focused().and_then(|w| w["app"].as_str().map(String::from)).unwrap_or_default() }
-    fn allowed(&mut self) -> bool { !(self.svc.revoked)() && crate::sessions::current().is_some_and(|s| s.covers(SCOPE)) }
+    fn allowed(&mut self) -> Result<(), String> {
+        if (self.svc.revoked)() { return Err(self.why()) }
+        if crate::sessions::current().is_some_and(|s| s.covers(SCOPE)) { Ok(()) } else { Err("the session is over".into()) }
+    }
     fn say(&mut self, line: &str) { let mut out = std::io::stdout(); let _ = writeln!(out, "{line}"); let _ = out.flush(); }
     fn picture(&self) -> (u32, bool) { (self.model.width, self.model.pixels) }
+}
+
+impl Real {
+    fn why(&self) -> String { if self.svc.hand.load(std::sync::atomic::Ordering::Relaxed) { crate::session::YOURS.into() } else { "taken back".into() } }
 }
 
 fn limits(cfg: &Config) -> Limits {
@@ -88,7 +96,16 @@ pub fn main(args: &[String]) -> i32 {
     let ask = SessionRequest { who: "Live".into(), reason: format!("{task} (with {} at {})", model.name, model.url), scope: SCOPE.into(), seconds: limits.seconds + 30.0, idle: limits.seconds + 30.0, countdown: 0 };
     let asked = crate::session::start_session(&ask, &mut svc);
     if asked.code != 0 { return fail(asked.code, &asked.message) }
-    let outcome = run(&task, &limits, &mut Real { cfg, svc, model });
+    let begun = crate::util::now();
+    // one ring from start to end, instead of one that comes and goes with every step
+    svc.held = true;
+    { let mut s = svc.stream.borrow_mut(); s.begin("Live"); s.quiet(); }
+    let hand = (svc.info)().ok().and_then(|i| crate::session::watch(&svc, &i));
+    let mut real = Real { cfg, svc, model, did: Vec::new() };
+    let outcome = run(&task, &limits, &mut real);
+    drop(hand);
+    real.svc.stream.borrow_mut().end();
+    if real.svc.activity { crate::activity::note(&crate::activity::Entry { who: "Live", why: &task, scope: SCOPE, actions: &real.did, begun, code: outcome.code }); }
     if !had { crate::sessions::end(); }
     outcome.code
 }

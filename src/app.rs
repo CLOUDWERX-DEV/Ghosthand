@@ -76,15 +76,20 @@ impl Devices for RealDevices {
 
 pub fn services(cfg: &Config) -> Services {
     let since = now();
-    let (lock_cmd, output) = (cfg.lock_check(), cfg.output());
+    let (lock_cmd, output, hand) = (cfg.lock_check(), cfg.output(), std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)));
+    let mine = hand.clone();
     Services {
         gate: default_gate(cfg),
         devices: Box::new(RealDevices::new(cfg.clone())),
         locked: Box::new(move || locked(&lock_cmd)),
         info: Box::new(move || output_info(output.as_deref())),
         stream: Rc::new(RefCell::new(FileStream::open())),
-        revoked: Box::new(move || revoked_since(since)),
+        revoked: Box::new(move || mine.load(std::sync::atomic::Ordering::Relaxed) || revoked_since(since)),
         gate_patience: None,
+        hand_seconds: cfg.hand_seconds().filter(|_| std::env::var_os("WAYLAND_DISPLAY").is_some()),
+        hand,
+        held: false,
+        activity: cfg.activity(),
     }
 }
 

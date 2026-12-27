@@ -46,6 +46,11 @@ pub fn config_home() -> PathBuf {
     env("XDG_CONFIG_HOME").map(PathBuf::from).unwrap_or_else(|| home().join(".config"))
 }
 
+/// What agents did, see activity.rs.
+pub fn activity_file() -> PathBuf {
+    env("XDG_STATE_HOME").map(PathBuf::from).unwrap_or_else(|| home().join(".local/state")).join("ghosthand").join("activity.jsonl")
+}
+
 pub fn config_file() -> PathBuf { config_home().join("ghosthand").join("config.json") }
 
 #[cfg(test)]
