@@ -128,6 +128,7 @@ fn run(args: &[String]) -> i32 {
         "live" => live::main(&args[1..]),
         "activity" => activity::run(&args[1..]),
         "mcp" => mcp::serve(std::io::stdin().lock(), std::io::stdout(), mcp::Backend::real()),
+        "daemon" if args.len() > 1 => { print!("{}", help()); if args[1] == "--help" || args[1] == "-h" { 0 } else { EXIT_USAGE } }
         "daemon" => daemon::serve(std::time::Duration::from_secs(cfg.daemon_idle_seconds())),
         _ => {
             let (opts, list) = match actions::parse_args(args) {

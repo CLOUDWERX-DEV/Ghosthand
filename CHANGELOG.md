@@ -10,6 +10,10 @@ All notable changes to Ghosthand are in this file. The format follows [Keep a Ch
 - **Words at the ring**: what it heard, what it's doing, its answer or its question. `words`, `words_seconds` and `words_size` in the config.
 - **Named actions** for a conversation, from a file: `run workspace 3` instead of looking for a button. Arguments are checked and never go through a shell.
 
+### Fixed
+
+- `ghosthand daemon --help` shows the help. It started the daemon.
+
 ## [0.8.0] - 2026-12-26
 
 ### Added

@@ -23,6 +23,9 @@ use crate::gate::{EXIT_FAILED, EXIT_USAGE};
 use crate::image::Image;
 use crate::session::{Outcome, SessionRequest};
 
+/// Seconds a model gets for its very first answer.
+const WARM: u64 = 45;
+
 /// What the model has to know to be in a conversation. The words of whoever started it come after this.
 const RULES: &str = r#"You are the hands and eyes of a person at their computer. They talk to you, you look at the screenshot and do it, or answer.
 Answer only with commands, one per line, no other words:
@@ -144,6 +147,27 @@ impl World for Live {
     }
 }
 
+impl Live {
+    /// The first answer after a while is a slow one: the rules have to be read and the picture reader woken up. Do that with an empty picture
+    /// before saying it's ready, and find out now if the model can't answer at all.
+    fn warm(&mut self) -> Result<(), String> {
+        let (width, _) = self.real.picture();
+        let height = width * 5 / 8;
+        self.real.ask(&Image { width, height, rgb: vec![24; (width * height * 3) as usize] }, &Ask { text: "Nothing to do yet. Say only: done".into(), think: false })?;
+        let begun = std::time::Instant::now();
+        let answer = loop {
+            match self.real.line() {
+                Err(e) => break Err(e),
+                Ok(Line::Nothing) if begun.elapsed().as_secs() < WARM => {}
+                Ok(Line::Nothing) => break Err(format!("nothing in {WARM} seconds")),
+                Ok(_) => break Ok(()),
+            }
+        };
+        self.real.hush();
+        answer
+    }
+}
+
 impl Voice for Live {
     fn order(&mut self, seconds: f64) -> Option<Order> {
         if self.gone { return None }
@@ -241,6 +265,7 @@ pub fn main(cfg: Config, args: &[String]) -> i32 {
     svc.held = true;
     { let mut s = svc.stream.borrow_mut(); s.begin("Live"); s.quiet(); }
     let mut live = Live { real: Real { cfg, svc, model, did: Vec::new(), asking: None }, from, gone: false, about: String::new(), dry, actions, tips, hand: None, later: Vec::new() };
+    if let Err(e) = live.warm() { live.real.svc.stream.borrow_mut().end(); if !had { crate::sessions::end(); } return fail(EXIT_FAILED, &format!("the model doesn't answer: {e}")) }
     // the ring starts at the pointer, before anything is done
     if let Ok(i) = (live.real.svc.info)() { if let Ok(Some((x, y))) = crate::hand::find(&i, None) { live.real.svc.stream.borrow_mut().pos(x, y, &i.name); } }
     live.watch();
