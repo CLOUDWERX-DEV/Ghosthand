@@ -20,7 +20,7 @@ right NAME @ X,Y
 hover NAME @ X,Y
 drag NAME @ X,Y to X,Y
 type TEXT
-key COMBO (Return, Tab, Escape, ctrl+s)
+key COMBO (Return, Tab, Escape, ctrl+s, super+space)
 scroll down 5 @ X,Y
 zoom @ X,Y (see a small part larger)
 wait (something is still loading)

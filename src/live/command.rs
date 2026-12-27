@@ -44,6 +44,24 @@ fn target(rest: &str) -> Result<(String, (f64, f64)), String> {
     Ok((unquote(name).to_string(), two(place).ok_or("say where: NAME @ X,Y")?))
 }
 
+const MODIFIERS: &[&str] = &["super", "ctrl", "control", "alt", "shift", "meta", "win", "hyper"];
+
+/// Where an action's keys go. The desktop takes a shortcut like super+space whatever is in front. Everything else lands in the window that has the
+/// keyboard, whichever that is.
+#[derive(Debug, PartialEq)]
+pub enum Keys { None, Desktop, Window }
+
+pub fn keys(action: &str) -> Keys {
+    let Some((verb, rest)) = action.split_once(' ') else { return Keys::None };
+    let combo = rest.to_ascii_lowercase();
+    match verb {
+        "type" => Keys::Window,
+        "key" if ["super+", "meta+", "win+", "hyper+"].iter().any(|m| combo.contains(m)) || combo == "alt+tab" => Keys::Desktop,
+        "key" if combo != "escape" => Keys::Window,
+        _ => Keys::None,
+    }
+}
+
 /// One line of the model's answer. None for a line with nothing in it.
 pub fn parse(line: &str, view: &View) -> Option<Result<Command, String>> {
     let line = line.trim().trim_start_matches(['-', '*', '>']).trim().trim_matches('`').trim();
@@ -72,6 +90,7 @@ fn command(verb: &str, rest: &str, view: &View) -> Result<Command, String> {
             Ok(Command::Do { actions: vec![format!("drag {} {} {} {}", a.0, a.1, b.0, b.1)], name, at: Some(a) })
         }
         "type" if !unquote(rest).is_empty() => plain(format!("type {}", unquote(rest).replace('\\', "\\\\"))),
+        "key" | "press" if MODIFIERS.contains(&unquote(rest).to_ascii_lowercase().as_str()) => Err(format!("{} alone does nothing, write the whole shortcut on one line, like key super+space", unquote(rest))),
         "key" | "press" if !rest.is_empty() => plain(format!("key {}", unquote(rest).replace(" + ", "+"))),
         "scroll" => {
             let (what, place) = rest.rsplit_once('@').map_or((rest, None), |(w, p)| (w, two(p)));
@@ -135,5 +154,13 @@ mod tests {
     fn risky_goes_by_whole_words() {
         assert!(risky("Delete file") && risky("send") && risky("Place order"));
         assert!(!risky("Sender") && !risky("Formatting") && !risky("Open"));
+    }
+
+    #[test]
+    fn a_shortcut_is_one_line_and_its_keys_go_somewhere() {
+        assert!(p("key super").is_err() && p("press Ctrl").is_err() && p("key super+space").is_ok());
+        for (action, to) in [("key super+space", Keys::Desktop), ("key alt+Tab", Keys::Desktop), ("key Return", Keys::Window), ("key ctrl+w", Keys::Window), ("type hi", Keys::Window), ("key Escape", Keys::None), ("click 1 2", Keys::None)] {
+            assert_eq!(keys(action), to, "{action}");
+        }
     }
 }

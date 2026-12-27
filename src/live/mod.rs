@@ -10,7 +10,7 @@ mod model;
 use std::time::Instant;
 
 pub use cli::main;
-use command::{Command, View};
+use command::{Command, Keys, View};
 
 use crate::gate::{EXIT_FAILED, EXIT_REVOKED};
 use crate::image::{Image, Region};
@@ -23,6 +23,8 @@ const SAME: usize = 3;
 /// How much of the target may look different from what the model saw before a click is held back, and how far around it that's checked.
 const MOVED: f64 = 0.5;
 const AROUND: i64 = 14;
+/// A shortcut opened something when at least this much of the screen looks different. A clock or a caret is far less.
+const OPENED: f64 = 0.04;
 
 pub struct Limits { pub steps: usize, pub seconds: f64, pub careful: bool, pub avoid: Vec<String> }
 
@@ -60,9 +62,19 @@ fn moved(then: &Image, now: &Image, (x, y): (f64, f64)) -> bool {
     differ as f64 > MOVED * (a.rgb.len() / 3) as f64
 }
 
+/// Does enough of the screen look different to say that something opened?
+fn opened(before: &Image, now: &Image) -> bool {
+    if before.rgb.len() != now.rgb.len() { return true }
+    let differ = before.rgb.chunks_exact(3).zip(now.rgb.chunks_exact(3)).filter(|(p, q)| p.iter().zip(*q).any(|(m, n)| m.abs_diff(*n) > 24)).count();
+    differ as f64 > OPENED * (now.rgb.len() / 3) as f64
+}
+
 pub fn run<W: World>(task: &str, limits: &Limits, w: &mut W) -> Outcome {
     let begun = Instant::now();
     let (mut history, mut zoom, mut claimed) = (Vec::<String>::new(), None::<Region>, None::<String>);
+    // Is the keyboard where the model wants it? Not until it clicked something, or a desktop shortcut opened something: before that, whatever
+    // happens to be in front (a chat, a terminal) would get the text, and Return would send it.
+    let (mut aimed, mut pressed) = (false, None::<Image>);
     let end = |w: &mut W, code: i32, text: String, steps: usize| {
         w.say(&format!("{} after {steps} steps and {:.1} s: {text}", if code == 0 { "done" } else { "stopped" }, begun.elapsed().as_secs_f64()));
         Outcome { code, message: if code == 0 { String::new() } else { text }, ..Default::default() }
@@ -76,6 +88,10 @@ pub fn run<W: World>(task: &str, limits: &Limits, w: &mut W) -> Outcome {
         }
         let started = Instant::now();
         let screen = match w.look() { Ok(s) => s, Err(e) => return end(w, EXIT_FAILED, format!("couldn't look at the screen: {e}"), step) };
+        if let Some(before) = pressed.take() {
+            aimed = opened(&before, &screen);
+            if !aimed { history.push("(that shortcut opened nothing)".into()); }
+        }
         let full = [0, 0, i64::from(screen.width), i64::from(screen.height)];
         let region = zoom.take().unwrap_or(full);
         let (width, pixels) = w.picture();
@@ -99,6 +115,11 @@ pub fn run<W: World>(task: &str, limits: &Limits, w: &mut W) -> Outcome {
                         after = After::End(EXIT_FAILED, format!("the next step is '{name}': that one is yours"));
                         return Ok(false);
                     }
+                    let to = actions.first().map_or(Keys::None, |a| command::keys(a));
+                    if to == Keys::Window && !aimed {
+                        history.push(format!("{} (not done: click the field or window it's for first)", line.trim()));
+                        return Ok(false);
+                    }
                     // only the first one: what the model decided on is still what it saw. Later lines expect the earlier ones to change things.
                     if let (1, Some(p)) = (count, at) {
                         if moved(&screen, &w.look()?, p) { history.push(format!("{} (held back: it moved before you could)", line.trim())); return Ok(false) }
@@ -106,7 +127,11 @@ pub fn run<W: World>(task: &str, limits: &Limits, w: &mut W) -> Outcome {
                     if !w.allowed() { after = After::End(EXIT_REVOKED, "the session is over".into()); return Ok(false) }
                     let o = w.act(&actions);
                     match o.code {
-                        0 => history.push(line.trim().to_string()),
+                        0 => {
+                            history.push(line.trim().to_string());
+                            if to == Keys::Desktop { aimed = false; pressed = Some(screen.clone()); }
+                            else if at.is_some() { aimed = true; }
+                        }
                         EXIT_FAILED | crate::gate::EXIT_USAGE => { history.push(format!("{} (failed: {})", line.trim(), o.message)); return Ok(false) }
                         code => { after = After::End(code, o.message); return Ok(false) }
                     }

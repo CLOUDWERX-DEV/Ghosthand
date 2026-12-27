@@ -107,3 +107,23 @@ fn a_step_that_fails_is_told_to_the_model() {
     assert_eq!(run("t", &limits(), &mut f).code, 0);
     assert!(f.asked[1].contains("(failed: no such key)"));
 }
+
+#[test]
+fn nothing_is_typed_into_whatever_happens_to_be_in_front() {
+    let mut f = fake(&["type hello\nkey Return", "key Return", "stuck"]);
+    run("t", &limits(), &mut f);
+    assert!(f.acted.is_empty(), "{:?}", f.acted);
+    assert!(f.asked[1].contains("not done: click the field"));
+}
+
+#[test]
+fn typing_after_a_shortcut_needs_something_to_have_opened() {
+    let mut nothing = fake(&["key super+space\ntype calc", "type calc", "stuck"]);
+    run("t", &limits(), &mut nothing);
+    assert_eq!(nothing.acted, ["key super+space"]);
+    assert!(nothing.asked[1].contains("opened nothing"));
+    let mut launcher = fake(&["key super+space", "type calc\nkey Return", "done", "done"]);
+    launcher.moves_at = 2; // the second look is another picture
+    run("t", &limits(), &mut launcher);
+    assert_eq!(launcher.acted, ["key super+space", "type calc", "key Return"]);
+}
