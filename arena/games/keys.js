@@ -27,7 +27,8 @@ function type(stage, { rng, level, hit, wrong, done }) {
   } };
 }
 
-const COMBOS = [["Ctrl", "K"], ["Alt", "3"], ["Shift", "F2"], ["Ctrl", "Shift", "Y"], ["Escape"], ["Alt", "J"], ["Ctrl", "Enter"], ["F9"]];
+// no bare function keys: desktops put things on them
+const COMBOS = [["Ctrl", "K"], ["Alt", "3"], ["Shift", "F2"], ["Ctrl", "Shift", "Y"], ["Escape"], ["Alt", "J"], ["Ctrl", "Enter"], ["Alt", "Shift", "P"]];
 
 function shortcuts(stage, { rng, level, hit, wrong, done }) {
   const list = rng.shuffle(COMBOS).slice(0, 3 + level), ask = h("p", { class: "ask" }), keys = h("div", { class: "keys" });

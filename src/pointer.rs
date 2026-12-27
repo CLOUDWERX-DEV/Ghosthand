@@ -81,8 +81,9 @@ impl Pointer {
         Ok(())
     }
 
-    /// Glide in small steps so hover follows. With no idea where the pointer is, jump: gliding from a corner would sweep across the screen.
+    /// Glide in small steps so hover follows; with a button held this is a drag. With no idea where the pointer is, jump: gliding from a corner would sweep across the screen.
     pub fn glide(&mut self, x: f64, y: f64) -> io::Result<()> {
+        if !self.down.is_empty() { return self.pull(x, y) }
         self.travel(x, y, self.pace.steps)
     }
 

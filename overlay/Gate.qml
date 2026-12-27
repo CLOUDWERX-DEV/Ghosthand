@@ -66,11 +66,15 @@ Singleton {
     }
     readonly property bool hasSurface: thm.surface !== "" && Qt.color(thm.surface).valid
 
+    // Empty until the directory is there (the process at the end of this file makes it): a file in a directory that doesn't exist yet can't be
+    // watched, and an overlay started at login would never have noticed a session.
+    property string runDir: ""
+
     // A session (`ghosthand session start`): one approval for a stretch of work. The file is written by the program and read here, only to
     // DISPLAY it (the pill with the time left). Whether runs skip the card is decided by the program that checks the same file and the clock.
     FileView {
         id: sessionFile
-        path: (Quickshell.env("XDG_RUNTIME_DIR") || "/tmp") + "/ghosthand/session.json"
+        path: root.runDir === "" ? "" : root.runDir + "/session.json"
         watchChanges: true
         printErrors: false
         onFileChanged: reload()
@@ -115,7 +119,7 @@ Singleton {
     // the file). Without that the next request would go straight back in. It is in the runtime directory, so it never outlives your login.
     FileView {
         id: pausedFile
-        path: (Quickshell.env("XDG_RUNTIME_DIR") || "/tmp") + "/ghosthand/paused"
+        path: root.runDir === "" ? "" : root.runDir + "/paused"
         watchChanges: true
         printErrors: false
         onFileChanged: reload()
@@ -270,7 +274,7 @@ Singleton {
     // The position stream: a plain file we follow, so every pointer step costs the program one write.
     Process {
         running: true
-        command: ["sh", "-c", "d=\"${XDG_RUNTIME_DIR:-/tmp}/ghosthand\"; mkdir -p \"$d\"; f=\"$d/stream\"; : >> \"$f\"; exec tail -n0 -F \"$f\" 2>/dev/null"]
-        stdout: SplitParser { onRead: data => root.line(data) }
+        command: ["sh", "-c", "d=\"${XDG_RUNTIME_DIR:-/tmp}/ghosthand\"; mkdir -p \"$d\"; f=\"$d/stream\"; : >> \"$f\"; echo \"dir $d\"; exec tail -n0 -F \"$f\" 2>/dev/null"]
+        stdout: SplitParser { onRead: data => data.startsWith("dir /") ? root.runDir = data.slice(4) : root.line(data) }
     }
 }

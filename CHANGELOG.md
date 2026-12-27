@@ -18,6 +18,7 @@ All notable changes to Ghosthand are in this file. The format follows [Keep a Ch
 ### Fixed
 
 - **The ring and tag far away from the pointer.** A keyboard-only run drew them where Ghosthand last put the mouse, up to 10 minutes ago. It can't know where the mouse is now, so it draws nothing. The ring also stops flying in from the top left corner at the start of a run.
+- **No session pill after a fresh login.** An overlay that started before Ghosthand's runtime directory existed never noticed a session, so there was no time left and no End button until it was restarted.
 - **Cropped screenshots on a scaled screen.** `shot FILE X Y W H` and the MCP `screenshot` region cut out the wrong area with grim when the scale wasn't 1, so a click aimed from one could miss. Regions are now exact screenshot pixels, and what hangs over the edge is left out.
 
 ### Changed
