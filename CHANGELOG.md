@@ -4,6 +4,8 @@ All notable changes to Ghosthand are in this file. The format follows [Keep a Ch
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-26
+
 ### Added
 
 - **Live mode can hold a conversation.** `ghosthand live --talk` takes what somebody says as lines of JSON, does it, answers, and keeps listening while it works. "Stop" and "no, the other one" come before the next step. It asks before what can't be undone, pauses when you take the mouse, and keeps its context small. See `docs/live.md`.
