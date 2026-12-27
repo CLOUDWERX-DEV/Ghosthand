@@ -15,7 +15,7 @@ impl World for Fake {
     }
     fn settle(&mut self) -> Result<(), String> { Ok(()) }
     fn ask(&mut self, picture: &Image, ask: &Ask, each: &mut dyn FnMut(&mut Self, &str) -> Result<bool, String>) -> Result<(), String> {
-        self.asked.push(ask.text.clone());
+        self.asked.push(format!("{}{}", if ask.think { "(thinking) " } else { "" }, ask.text));
         self.sizes.push((picture.width, picture.height));
         for line in self.answers.pop_front().ok_or("no more answers")?.lines() { if !each(self, line)? { break } }
         Ok(())
@@ -142,4 +142,24 @@ fn the_same_click_is_fine_while_it_does_something() {
     f.moves_at = 3; // look 1, the check before the click, then the second look
     run("t", &limits(), &mut f);
     assert!(!f.asked[2].contains("not done again"), "{:?}", f.asked);
+}
+
+#[test]
+fn a_note_is_kept_and_is_not_a_step_or_a_mistake() {
+    let mut f = fake(&["note the board:\nX O X\n. . O\nclick a @ 1,1", "done", "done"]);
+    assert_eq!(run("t", &limits(), &mut f).code, 0);
+    assert_eq!(f.acted, ["click 1 1"]);
+    assert!(f.asked[1].contains("1. note the board: / X O X / . . O\n2. click a @ 1,1"), "{}", f.asked[1]);
+}
+
+#[test]
+fn going_in_circles_lets_it_think_once_and_then_not_for_a_while() {
+    let mut f = fake(&["click a @ 1,1", "click b @ 900,900", "click a @ 1,1", "click b @ 900,900", "click a @ 1,1", "click b @ 900,900", "click a @ 1,1", "done", "done"]);
+    assert_eq!(run("t", &limits(), &mut f).code, 0);
+    let when: Vec<usize> = f.asked.iter().enumerate().filter(|(_, a)| a.starts_with("(thinking)")).map(|(i, _)| i).collect();
+    assert_eq!(when, [5]);
+    assert!(f.asked[5].contains("round in circles") && !f.asked[1].contains("round in circles"));
+    let mut g = fake(&["think", "done", "done"]);
+    assert_eq!(run("t", &limits(), &mut g).code, 0);
+    assert!(g.asked[1].starts_with("(thinking)"));
 }

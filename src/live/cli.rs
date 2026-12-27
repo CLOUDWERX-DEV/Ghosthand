@@ -132,7 +132,7 @@ fn attempt(model: &Model, n: usize) -> Result<Try, String> {
     let view = command::View { region: [0, 0, 2560, 1600], across, down };
     let png = picture.to_png()?;
     let (begun, mut out) = (Instant::now(), None);
-    model.ask(&png, &Ask { text: format!("Task: click the {colour} rectangle.\nWhat now?\n") }, |line| {
+    model.ask(&png, &Ask { text: format!("Task: click the {colour} rectangle.\nWhat now?\n"), think: false }, |line| {
         let at = match command::parse(line, &view) { None => return Ok(true), Some(Ok(command::Command::Do { at, .. })) => at, _ => None };
         out = Some(Try {
             ms: begun.elapsed().as_secs_f64() * 1000.0, said: line.into(),

@@ -4,6 +4,10 @@ use crate::image::Region;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Command {
+    /// A thought the model leaves itself.
+    Note(String),
+    /// It wants to work this one out first.
+    Think,
     /// Actions in Ghosthand's own words. `name` is what the model says it presses, `at` where, in screenshot pixels.
     Do { actions: Vec<String>, name: String, at: Option<(f64, f64)> },
     /// Show me this part, larger.
@@ -101,6 +105,8 @@ fn command(verb: &str, rest: &str, view: &View) -> Result<Command, String> {
         }
         "zoom" => { let (x, y) = view.point(two(rest.rsplit('@').next().unwrap_or(rest)).ok_or("zoom needs @ X,Y")?)?; Ok(Command::Zoom(x, y)) }
         "wait" => Ok(Command::Wait),
+        "note" => Ok(Command::Note(rest.into())),
+        "think" => Ok(Command::Think),
         "done" => Ok(Command::Done(rest.into())),
         "stuck" => Ok(Command::Stuck(rest.into())),
         _ => Err(format!("'{}' isn't a command", verb.chars().take(30).collect::<String>())),

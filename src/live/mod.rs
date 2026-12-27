@@ -25,13 +25,18 @@ const MOVED: f64 = 0.5;
 const AROUND: i64 = 14;
 /// A shortcut opened something when at least this much of the screen looks different. A clock or a caret is far less.
 const OPENED: f64 = 0.04;
+/// After it was allowed to think, this many looks without.
+const REST: usize = 6;
+/// A note is no longer than about this.
+const NOTE: usize = 600;
 /// And a click did something when this much of it does.
 const CHANGED: f64 = 0.001;
 
 pub struct Limits { pub steps: usize, pub seconds: f64, pub careful: bool, pub avoid: Vec<String> }
 
 /// One question to the model: the words that go with the picture.
-pub struct Ask { pub text: String }
+/// `think`: let it reason before it answers, which takes seconds instead of a fraction of one.
+pub struct Ask { pub text: String, pub think: bool }
 
 /// What live mode needs from the machine, so tests can play all the parts.
 pub trait World {
@@ -49,8 +54,15 @@ pub trait World {
     fn picture(&self) -> (u32, bool);
 }
 
+/// Going round in circles: the same command came back this often among the last few.
+fn circling(history: &[String]) -> bool {
+    const LAST: usize = 9;
+    let did: Vec<&String> = history.iter().rev().filter(|h| !h.starts_with("note ") && !h.starts_with("scroll") && !h.starts_with("key")).take(LAST).collect();
+    did.first().is_some_and(|last| did.iter().filter(|h| h == &last).count() >= SAME)
+}
+
 /// What one answer led to.
-enum After { Look, Zoom(Region), Done(String), End(i32, String) }
+enum After { Look, Think, Zoom(Region), Done(String), End(i32, String) }
 
 /// The part of the screen to show for `zoom`: two fifths of it, around that place.
 fn part(full: Region, (x, y): (f64, f64)) -> Region {
@@ -76,6 +88,8 @@ fn changed(before: &Image, now: &Image, share: f64) -> bool {
 
 pub fn run<W: World>(task: &str, limits: &Limits, w: &mut W) -> Outcome {
     let begun = Instant::now();
+    // Thinking takes seconds, so only when it asks for it or gets nowhere, and not again right after.
+    let (mut think, mut thought) = (false, None::<usize>);
     let (mut history, mut zoom, mut claimed) = (Vec::<String>::new(), None::<Region>, None::<String>);
     // Is the keyboard where the model wants it? Not until it clicked something, or a desktop shortcut opened something: before that, whatever
     // happens to be in front (a chat, a terminal) would get the text, and Return would send it.
@@ -104,15 +118,27 @@ pub fn run<W: World>(task: &str, limits: &Limits, w: &mut W) -> Outcome {
         let (width, pixels) = w.picture();
         let shown = match screen.crop(region) { Ok(p) => p.shrink(width), Err(e) => return end(w, EXIT_FAILED, e, step) };
         let view = View { region, across: if pixels { shown.width.into() } else { 1000.0 }, down: if pixels { shown.height.into() } else { 1000.0 } };
-        let ask = Ask { text: question(task, &history, region != full, claimed.as_deref()) };
+        let ask = Ask { text: question(task, &history, region != full, claimed.as_deref()), think: std::mem::take(&mut think) };
         let (mut after, mut count, mut odd) = (After::Look, 0usize, None::<String>);
+        let mut noted = false;
         let answer = w.ask(&shown, &ask, &mut |w, line| {
             let Some(parsed) = command::parse(line, &view) else { return Ok(true) };
             count += 1;
-            let command = match parsed { Ok(c) => c, Err(e) => { odd = Some(e); return Ok(false) } };
+            let command = match parsed {
+                Ok(c) => c,
+                // a note that went on over several lines, like a board drawn out
+                Err(_) if noted && count == 1 => {
+                    count = 0;
+                    if let Some(n) = history.last_mut().filter(|n| n.len() < NOTE) { *n += " / "; *n += line.trim(); }
+                    return Ok(true);
+                }
+                Err(e) => { odd = Some(e); return Ok(false) }
+            };
             let took = started.elapsed().as_secs_f64();
             w.say(&format!("{took:5.2}s  {}", line.trim()));
             match command {
+                Command::Note(t) => { history.push(format!("note {t}")); (noted, count) = (true, count - 1); return Ok(true) }
+                Command::Think => { after = After::Think; return Ok(false) }
                 Command::Wait => { history.push("wait".into()); return Ok(false) }
                 Command::Zoom(x, y) => { after = After::Zoom(part(full, (x, y))); history.push("zoom".into()); return Ok(false) }
                 Command::Done(t) => { after = After::Done(t); return Ok(false) }
@@ -156,7 +182,7 @@ pub fn run<W: World>(task: &str, limits: &Limits, w: &mut W) -> Outcome {
                         code => { after = After::End(code, o.message); return Ok(false) }
                     }
                     if history.len() >= SAME && history[history.len() - SAME..].windows(2).all(|p| p[0] == p[1]) && at.is_none() && !line.trim_start().starts_with("scroll") && !line.trim_start().starts_with("key") {
-                        after = After::End(EXIT_FAILED, format!("it did '{}' {SAME} times in a row", line.trim()));
+                        after = if thought.is_some() { After::End(EXIT_FAILED, format!("it did '{}' {SAME} times in a row", line.trim())) } else { After::Think };
                         return Ok(false);
                     }
                 }
@@ -164,7 +190,7 @@ pub fn run<W: World>(task: &str, limits: &Limits, w: &mut W) -> Outcome {
             Ok(count < PER_LOOK)
         });
         if let Err(e) = answer { return end(w, EXIT_FAILED, e, step + 1) }
-        if count == 0 { odd = Some("your answer was empty".into()); }
+        if count == 0 && !noted { odd = Some("your answer was empty".into()); }
         if let Some(e) = odd { history.push(format!("(that wasn't understood: {e})")); }
         let bad = history.iter().rev().take_while(|h| h.starts_with("(that")).count();
         if bad >= SAME { return end(w, EXIT_FAILED, format!("the model doesn't answer in commands {}", history.last().map_or("", String::as_str)), step + 1) }
@@ -174,7 +200,11 @@ pub fn run<W: World>(task: &str, limits: &Limits, w: &mut W) -> Outcome {
             After::Done(t) => claimed = Some(t),
             After::Zoom(r) => { zoom = Some(r); continue }
             After::Look => claimed = None,
+            After::Think => think = true,
         }
+        if circling(&history) { think = true; }
+        if think && thought.is_some_and(|t| step - t < REST) { think = false; }
+        if think { thought = Some(step); }
         if let Err(e) = w.settle() { return end(w, EXIT_REVOKED, e, step + 1) }
     }
     end(w, EXIT_FAILED, "it used all its steps".into(), limits.steps)
@@ -191,6 +221,7 @@ fn question(task: &str, history: &[String], zoomed: bool, claimed: Option<&str>)
     if zoomed { t += "This picture is a part of the screen, larger. X and Y count within it.\n"; }
     t += &match claimed {
         Some(c) => format!("You said it's done ({c}). Check that in this new picture. If it shows the task is finished, answer done and what you did. If not, go on.\n"),
+        None if circling(history) => "You are going round in circles. Look again, and find another way.\nWhat now?\n".to_string(),
         None => "What now?\n".to_string(),
     };
     t
