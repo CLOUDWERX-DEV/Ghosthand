@@ -23,8 +23,8 @@ const SAME: usize = 3;
 /// How much of the target may look different from what the model saw before a click is held back, and how far around it that's checked.
 const MOVED: f64 = 0.5;
 const AROUND: i64 = 14;
-/// A shortcut opened something when at least this much of the screen looks different. A clock or a caret is far less.
-const OPENED: f64 = 0.04;
+/// A shortcut opened something when at least this much of the screen looks different. A launcher or a window is; a chat that prints a few lines is less.
+const OPENED: f64 = 0.12;
 /// After it was allowed to think, this many looks without.
 const REST: usize = 6;
 /// A note is no longer than about this.
