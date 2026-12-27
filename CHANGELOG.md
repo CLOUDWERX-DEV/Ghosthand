@@ -4,6 +4,20 @@ All notable changes to Ghosthand are in this file. The format follows [Keep a Ch
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-26
+
+### Added
+
+- **Your hand wins.** Really move the mouse for about half a second while an agent uses it, and what is running stops. A nudge doesn't count. `hand_wins` switches it off, `hand_seconds` sets how long. It needs a wlroots style compositor, see `docs/configuration.md`.
+- **`ghosthand activity`** lists what agents did with the mouse and keyboard: who, why, when and each action. Typed text is never kept, only its length.
+- **Live mode can reason.** It writes itself short notes in puzzles and when it has to count or compare, and gets one longer think when it goes in circles. Sorting, tic tac toe and sliding tiles used to fail and mostly work now.
+- `ring` and `tag` in the config switch the ring or the name tag off.
+- `dev/headless.mjs` and an ignored test play the arena with live mode in a browser nobody sees, to try out a model or a rule without a desktop.
+
+### Changed
+
+- In live mode one ring stays on from start to end instead of blinking with every step. The name tag is hidden there, so it never covers what the model reads.
+
 ## [0.7.0] - 2026-12-26
 
 ### Added

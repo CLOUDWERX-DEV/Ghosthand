@@ -37,6 +37,8 @@ How it works under the hood is simple. Ghosthand uses the compositor's own virtu
 - **A gate.** Allow, Allow for N minutes, or Deny, on a card with a countdown. Or one approval for a whole [session](#sessions-one-approval-for-a-stretch-of-work). Silence is a no. The card shows what will be typed, and allowing the mouse never allows the keyboard.
 - **Fast eyes.** On niri, Hyprland, sway and river a screenshot comes straight from the compositor in about 60 ms, and `settle` waits for the screen to stop moving instead of guessing.
 - **An arena.** `ghosthand arena` is 23 small games (targets, drags, menus, typing, puzzles, traps) that score you, your agent or a new version on the same seed. See [docs/arena.md](docs/arena.md).
+- **Your hand wins.** Really move the mouse for about half a second and whatever is running stops. A nudge doesn't count ([docs](docs/configuration.md#your-hand-wins)).
+- **A list of what agents did.** `ghosthand activity` shows who, why, when and every action, never the typed text.
 - **Live mode.** `ghosthand live "open the printer page"` gives a task to a vision model on your own computer: it looks, says one short command, and that runs at once. See [docs/live.md](docs/live.md).
 - **A visible tag and ring** that follow the cursor while an agent drives it (with the Quickshell overlay, see below).
 - **A panic key.** `ghosthand revoke` stops a running agent, ends any grant and closes the card. Bind it to a key.

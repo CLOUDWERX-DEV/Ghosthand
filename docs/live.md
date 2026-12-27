@@ -2,7 +2,7 @@
 
 `ghosthand live "open the printer page"` hands a whole task to a model that runs on your own computer. It looks at the screen, says what to do in one short line, and that line runs the moment it's complete. Then the screen settles and it looks again.
 
-It's new and still rough. Short tasks with clear steps work well. Puzzles and anything that needs planning don't, see [benchmarks.md](benchmarks.md). Try it on something harmless first.
+It's new and still rough. Short tasks with clear steps work well. Mazes and long plans don't, see [benchmarks.md](benchmarks.md). Try it on something harmless first.
 
 ```sh
 ghosthand live check                       # is there a model, can it see, how fast is it
@@ -22,11 +22,13 @@ How fast it goes is mostly up to the model. Ghosthand's own part, the picture an
 - The answer isn't JSON or an essay. It's lines like `click Save @ 500,250`, and each one runs without waiting for the rest.
 - The picture is small (800 pixels wide by default). When something is too small to read, the model asks for `zoom`.
 - There's no fixed pause after a click. It waits until the screen stops changing.
+- It can leave itself a `note`, one line of reasoning that stays in its list. In puzzles, and when it has to count or compare, it writes one before each move. That costs a fraction of a second and makes a big difference.
+- When it goes in circles it gets one longer think, which takes a few seconds, and then it carries on fast. A model that can't think just answers as before.
 - Up to five lines from one look, so filling in a field and pressing Enter is one step.
 
 ## What keeps it in check
 
-- It goes through the same gate as everything else. One card with the task, the model and its address, then the pill. The panic key (`ghosthand revoke`) stops it.
+- It goes through the same gate as everything else. One card with the task, the model and its address, then the pill. The panic key (`ghosthand revoke`) stops it, and so does moving the mouse yourself for a moment ([your hand wins](configuration.md#your-hand-wins)).
 - It stops after 40 steps or 5 minutes.
 - If the spot it wants to click changed since it looked, it doesn't click. It looks again.
 - It doesn't type until it clicked something, or a shortcut like super+space visibly opened something. Otherwise the text would go to whatever window is in front, and Return would send it.

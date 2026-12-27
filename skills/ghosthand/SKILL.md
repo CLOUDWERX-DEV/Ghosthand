@@ -146,7 +146,7 @@ The user is watching. A card shows your `--who` and `--reason`, then a tag and r
 
 - **Always set `--who` and a specific `--reason`.** "Checking the Tabs panel after the layout change" is good. "testing" is not.
 - **Denied or no answer (exit 4): stop.** Tell the user it was declined and ask what they want. Never retry in a loop, never ask again immediately, never look for a way around the gate. Do not write to `/dev/uinput` yourself, or use `wtype`, `xdotool`, `ydotool` or anything else to move the pointer or press keys to dodge it.
-- **Taken back (exit 3):** the user pressed their revoke key. Stop at once and say so. Don't resume unless they ask.
+- **Taken back (exit 3):** the user pressed their revoke key, or moved the mouse themselves while you used it (the message says which). Stop at once and say so. Don't resume unless they ask.
 - **Don't make them click through many cards.** Several plain calls in a row is the mistake a session exists to prevent: ask once with `session start`. The user may also Allow for N minutes; later calls then go straight through. Either way keep each run short and purposeful, and end a session when you are done.
 - **Never touch anything destructive** (delete, send, buy, close unsaved work, power) without the user having asked for exactly that.
 - **The session being locked is a refusal (exit 1).** Don't try to get past a lock screen.
