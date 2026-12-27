@@ -25,9 +25,10 @@ How fast it goes is mostly up to the model. Ghosthand's own part, the picture an
 ## What keeps it in check
 
 - It goes through the same gate as everything else. One card with the task, the model and its address, then the pill. The panic key (`ghosthand revoke`) stops it.
-- It stops after 40 steps or 5 minutes, and when it does the same thing three times in a row.
+- It stops after 40 steps or 5 minutes.
 - If the spot it wants to click changed since it looked, it doesn't click. It looks again.
 - It doesn't type until it clicked something, or a shortcut like super+space visibly opened something. Otherwise the text would go to whatever window is in front, and Return would send it.
+- When a click changes nothing and it wants to do the same one again, it gets that spot enlarged and aims again. After three of those it stops.
 - When it says it's done, it has to look once more and confirm.
 - It won't look while KeePass, Bitwarden, 1Password, Proton Pass or Keywerx is in front. `live_avoid` changes that list. It only knows which app has the focus, so a password manager that's visible next to it is still in the picture.
 - `"live_careful": true` stops it before it clicks something named like delete, send or pay. It goes by the name the model gives the button, so see it as a help and not a lock.

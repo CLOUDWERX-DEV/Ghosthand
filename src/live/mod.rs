@@ -25,6 +25,8 @@ const MOVED: f64 = 0.5;
 const AROUND: i64 = 14;
 /// A shortcut opened something when at least this much of the screen looks different. A clock or a caret is far less.
 const OPENED: f64 = 0.04;
+/// And a click did something when this much of it does.
+const CHANGED: f64 = 0.001;
 
 pub struct Limits { pub steps: usize, pub seconds: f64, pub careful: bool, pub avoid: Vec<String> }
 
@@ -62,11 +64,11 @@ fn moved(then: &Image, now: &Image, (x, y): (f64, f64)) -> bool {
     differ as f64 > MOVED * (a.rgb.len() / 3) as f64
 }
 
-/// Does enough of the screen look different to say that something opened?
-fn opened(before: &Image, now: &Image) -> bool {
+/// Does more than this share of the screen look different?
+fn changed(before: &Image, now: &Image, share: f64) -> bool {
     if before.rgb.len() != now.rgb.len() { return true }
     let differ = before.rgb.chunks_exact(3).zip(now.rgb.chunks_exact(3)).filter(|(p, q)| p.iter().zip(*q).any(|(m, n)| m.abs_diff(*n) > 24)).count();
-    differ as f64 > OPENED * (now.rgb.len() / 3) as f64
+    differ as f64 > share * (now.rgb.len() / 3) as f64
 }
 
 pub fn run<W: World>(task: &str, limits: &Limits, w: &mut W) -> Outcome {
@@ -75,6 +77,8 @@ pub fn run<W: World>(task: &str, limits: &Limits, w: &mut W) -> Outcome {
     // Is the keyboard where the model wants it? Not until it clicked something, or a desktop shortcut opened something: before that, whatever
     // happens to be in front (a chat, a terminal) would get the text, and Return would send it.
     let (mut aimed, mut pressed) = (false, None::<Image>);
+    // The last click aimed on the whole screen, and what the screen looked like then.
+    let (mut clicked, mut misses) = (None::<(String, Image)>, 0usize);
     let end = |w: &mut W, code: i32, text: String, steps: usize| {
         w.say(&format!("{} after {steps} steps and {:.1} s: {text}", if code == 0 { "done" } else { "stopped" }, begun.elapsed().as_secs_f64()));
         Outcome { code, message: if code == 0 { String::new() } else { text }, ..Default::default() }
@@ -89,7 +93,7 @@ pub fn run<W: World>(task: &str, limits: &Limits, w: &mut W) -> Outcome {
         let started = Instant::now();
         let screen = match w.look() { Ok(s) => s, Err(e) => return end(w, EXIT_FAILED, format!("couldn't look at the screen: {e}"), step) };
         if let Some(before) = pressed.take() {
-            aimed = opened(&before, &screen);
+            aimed = changed(&before, &screen, OPENED);
             if !aimed { history.push("(that shortcut opened nothing)".into()); }
         }
         let full = [0, 0, i64::from(screen.width), i64::from(screen.height)];
@@ -124,18 +128,31 @@ pub fn run<W: World>(task: &str, limits: &Limits, w: &mut W) -> Outcome {
                     if let (1, Some(p)) = (count, at) {
                         if moved(&screen, &w.look()?, p) { history.push(format!("{} (held back: it moved before you could)", line.trim())); return Ok(false) }
                     }
+                    // the same click again, and the last one changed nothing: it's probably beside the target. Let it aim again, closer.
+                    if let (true, Some(p), Some((same, before))) = (region == full, at, &clicked) {
+                        if same == line.trim() && !changed(before, &screen, CHANGED) {
+                            misses += 1;
+                            after = if misses >= SAME { After::End(EXIT_FAILED, format!("'{}' does nothing, {SAME} times in a row", line.trim())) } else { After::Zoom(part(full, p)) };
+                            history.push(format!("{} (not done again: it changed nothing. Look closer and aim again)", line.trim()));
+                            return Ok(false);
+                        }
+                    }
                     if !w.allowed() { after = After::End(EXIT_REVOKED, "the session is over".into()); return Ok(false) }
                     let o = w.act(&actions);
                     match o.code {
                         0 => {
                             history.push(line.trim().to_string());
                             if to == Keys::Desktop { aimed = false; pressed = Some(screen.clone()); }
-                            else if at.is_some() { aimed = true; }
+                            else if at.is_some() {
+                                aimed = true;
+                                let aim = if region == full { line.trim().to_string() } else { clicked.take().map_or(String::new(), |c| c.0) };
+                                clicked = Some((aim, screen.clone()));
+                            }
                         }
                         EXIT_FAILED | crate::gate::EXIT_USAGE => { history.push(format!("{} (failed: {})", line.trim(), o.message)); return Ok(false) }
                         code => { after = After::End(code, o.message); return Ok(false) }
                     }
-                    if history.len() >= SAME && history[history.len() - SAME..].windows(2).all(|p| p[0] == p[1]) && !line.trim_start().starts_with("scroll") && !line.trim_start().starts_with("key") {
+                    if history.len() >= SAME && history[history.len() - SAME..].windows(2).all(|p| p[0] == p[1]) && at.is_none() && !line.trim_start().starts_with("scroll") && !line.trim_start().starts_with("key") {
                         after = After::End(EXIT_FAILED, format!("it did '{}' {SAME} times in a row", line.trim()));
                         return Ok(false);
                     }
@@ -168,7 +185,7 @@ fn question(task: &str, history: &[String], zoomed: bool, claimed: Option<&str>)
         let skip = history.len().saturating_sub(24);
         for (i, h) in history.iter().enumerate().skip(skip) { t += &format!("{}. {h}\n", i + 1); }
     }
-    if zoomed { t += "This picture is the part you asked to see larger. X and Y count within it.\n"; }
+    if zoomed { t += "This picture is a part of the screen, larger. X and Y count within it.\n"; }
     t += &match claimed {
         Some(c) => format!("You said it's done ({c}). Check that in this new picture. If it shows the task is finished, answer done and what you did. If not, go on.\n"),
         None => "What now?\n".to_string(),

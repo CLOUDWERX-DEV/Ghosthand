@@ -127,3 +127,19 @@ fn typing_after_a_shortcut_needs_something_to_have_opened() {
     run("t", &limits(), &mut launcher);
     assert_eq!(launcher.acted, ["key super+space", "type calc", "key Return"]);
 }
+
+#[test]
+fn a_click_that_did_nothing_is_aimed_again_from_closer() {
+    let mut f = fake(&["click Documents @ 20,300", "click Documents @ 20,300", "click Documents @ 50,700", "done", "done"]);
+    assert_eq!(run("t", &limits(), &mut f).code, 0);
+    assert_eq!(f.acted, ["click 20 150", "click 20 190"], "the second one counts within the enlarged part");
+    assert!(f.asked[2].contains("a part of the screen, larger") && f.asked[2].contains("aim again"));
+}
+
+#[test]
+fn the_same_click_is_fine_while_it_does_something() {
+    let mut f = fake(&["click Next @ 500,500", "click Next @ 500,500", "done", "done"]);
+    f.moves_at = 3; // look 1, the check before the click, then the second look
+    run("t", &limits(), &mut f);
+    assert!(!f.asked[2].contains("not done again"), "{:?}", f.asked);
+}
