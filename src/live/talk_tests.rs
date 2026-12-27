@@ -165,7 +165,7 @@ fn it_ends_when_it_is_no_longer_allowed() {
 
 #[test]
 fn words_for_somebody_else_leave_no_trace() {
-    let p = talked(vec![heard(1.0, "I told him so"), heard(5.0, "Open downloads")], &["idle", "click Downloads @ 1,1", "done", "done"]);
+    let p = talked(vec![heard(1.0, "I told him so"), heard(5.0, "Open downloads")], &["think that is about someone else\nidle", "click Downloads @ 1,1", "done", "done"]);
     assert!(p.told.contains(&Told::Ignored) && !p.asked[1].contains("told him"));
 }
 

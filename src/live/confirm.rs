@@ -15,7 +15,7 @@ impl Mode {
 pub struct Now<'a> { pub app: &'a str, pub title: &'a str, pub typed: &'a str, pub always: bool }
 
 const TERMINALS: &[&str] = &["kitty", "alacritty", "foot", "ghostty", "wezterm", "konsole", "terminal", "xterm", "herdr", "tilix", "rio"];
-const CHATS: &[&str] = &["mail", "thunderbird", "geary", "outlook", "whatsapp", "telegram", "signal", "discord", "slack", "teams", "messenger", "messages", "chat", "element", "linkedin", "instagram", "reddit", "threads"];
+const CHATS: &[&str] = &["mail", "thunderbird", "geary", "outlook", "whatsapp", "telegram", "signal", "discord", "slack", "teams", "messenger", "messages", "chat", "element", "linkedin", "instagram", "reddit", "threads", "herdr", "claude", "chatgpt", "codex", "gemini"];
 /// Words in a command line or a launcher that can't be taken back.
 const DANGER: &[&str] = &["rm", "rmdir", "dd", "mkfs", "shred", "wipefs", "sudo", "doas", "pkexec", "shutdown", "poweroff", "reboot", "halt", "suspend", "hibernate", "logout", "kill", "killall", "pkill", "truncate"];
 
@@ -126,6 +126,11 @@ mod tests {
         assert!(asks(act("key Return", ""), now("kitty", "zsh", "rm -r old")) && asks(act("key Return", ""), now("kitty", "zsh", "sudo pacman -Syu")));
         assert!(asks(act("key Return", ""), now("", "", "shutdown")) && asks(act("key Return", ""), now("", "", "power off")));
         assert!(asks(act("key ctrl+w", ""), now("code", "● main.rs", "")) && asks(run("close-window"), now("noteism", "notes.md *", "")) && asks(run("close-window"), now("kitty", "zsh", "")));
+    }
+
+    #[test]
+    fn a_message_to_an_agent_is_a_message() {
+        for n in [now("herdr", "Ghosthand", "good morning"), now("google-chrome", "Claude - Google Chrome", "hi")] { assert!(asks(act("key Return", ""), n)); }
     }
 
     #[test]

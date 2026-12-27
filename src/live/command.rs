@@ -112,6 +112,8 @@ fn command(verb: &str, rest: &str, view: &View) -> Result<Command, String> {
         "zoom" => { let (x, y) = view.point(two(rest.rsplit('@').next().unwrap_or(rest)).ok_or("zoom needs @ X,Y")?)?; Ok(Command::Zoom(x, y)) }
         "wait" => Ok(Command::Wait),
         "note" => Ok(Command::Note(rest.into())),
+        // it thought out loud right there, so that was it
+        "think" if rest.len() > 3 => Ok(Command::Note(rest.into())),
         "think" => Ok(Command::Think),
         "done" => Ok(Command::Done(rest.into())),
         "stuck" => Ok(Command::Stuck(rest.into())),
@@ -166,6 +168,11 @@ mod tests {
     fn nonsense_does_nothing() {
         assert_eq!(parse("  ", &FULL), None);
         for bad in ["click Save", "click Save @ 1200,5", "click @", "type", "key", "I will now click the button", "sudo reboot", "drag a @ 1,1", "click x @ 5"] { assert!(p(bad).is_err(), "{bad}"); }
+    }
+
+    #[test]
+    fn thinking_out_loud_is_a_note() {
+        assert_eq!((p("think"), p("think: I need the launcher")), (Ok(Command::Think), Ok(Command::Note("I need the launcher".into()))));
     }
 
     #[test]

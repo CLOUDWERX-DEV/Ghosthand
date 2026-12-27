@@ -308,7 +308,7 @@ pub fn talk<V: Voice>(limits: &Limits, mode: Mode, ctx: &mut Context, v: &mut V)
         let done = match step {
             Err(why) => { e.v.told(Told::Error(why.clone())); Some(format!("didn't work, {why}")) }
             Ok(After::Cut) => { j.hands.claimed = None; continue }
-            Ok(After::Idle) if !j.hands.touched && j.hands.history.is_empty() => { e.v.told(Told::Ignored); ctx.forget(); job = None; continue }
+            Ok(After::Idle) if !j.hands.touched && j.hands.history.iter().all(|h| h.starts_with("note ")) => { e.v.told(Told::Ignored); ctx.forget(); job = None; continue }
             Ok(After::Idle) => { e.v.told(Told::Done(String::new())); Some("done".into()) }
             Ok(After::Done(t)) if !j.hands.touched || j.hands.claimed.is_some() => {
                 e.v.told(Told::Done(t.clone()));
