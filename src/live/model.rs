@@ -1,5 +1,6 @@
 //! The model behind live mode: any server that speaks the OpenAI chat API over http. The answer is read as it's written, so the first command
 //! runs while the model is still busy with the next.
+use super::Ask;
 use std::time::Duration;
 
 use base64::Engine;
@@ -92,10 +93,10 @@ impl Model {
     }
 
     /// Ask, and hand over each complete line of the answer as soon as it's there. `each` says false to stop the model.
-    pub fn ask(&self, png: &[u8], text: &str, mut each: impl FnMut(&str) -> Result<bool, String>) -> Result<(), String> {
+    pub fn ask(&self, png: &[u8], ask: &Ask, mut each: impl FnMut(&str) -> Result<bool, String>) -> Result<(), String> {
         let mut lines = Lines::default();
         let mut more = true;
-        http::post_lines(&format!("{}/chat/completions", self.url), self.key.as_deref(), &self.body(png, text), PATIENCE, |raw| {
+        http::post_lines(&format!("{}/chat/completions", self.url), self.key.as_deref(), &self.body(png, &ask.text), PATIENCE, |raw| {
             for line in lines.feed(raw)? {
                 more = each(&line)?;
                 if !more { return Ok(false) }

@@ -30,12 +30,15 @@ const CHANGED: f64 = 0.001;
 
 pub struct Limits { pub steps: usize, pub seconds: f64, pub careful: bool, pub avoid: Vec<String> }
 
+/// One question to the model: the words that go with the picture.
+pub struct Ask { pub text: String }
+
 /// What live mode needs from the machine, so tests can play all the parts.
 pub trait World {
     fn look(&mut self) -> Result<Image, String>;
     /// Wait until the screen stops moving. An error means it was taken back.
     fn settle(&mut self) -> Result<(), String>;
-    fn ask(&mut self, picture: &Image, text: &str, each: &mut dyn FnMut(&mut Self, &str) -> Result<bool, String>) -> Result<(), String>;
+    fn ask(&mut self, picture: &Image, ask: &Ask, each: &mut dyn FnMut(&mut Self, &str) -> Result<bool, String>) -> Result<(), String>;
     fn act(&mut self, actions: &[String]) -> Outcome;
     /// The app that has the focus.
     fn app(&mut self) -> String;
@@ -101,9 +104,9 @@ pub fn run<W: World>(task: &str, limits: &Limits, w: &mut W) -> Outcome {
         let (width, pixels) = w.picture();
         let shown = match screen.crop(region) { Ok(p) => p.shrink(width), Err(e) => return end(w, EXIT_FAILED, e, step) };
         let view = View { region, across: if pixels { shown.width.into() } else { 1000.0 }, down: if pixels { shown.height.into() } else { 1000.0 } };
-        let text = question(task, &history, region != full, claimed.as_deref());
+        let ask = Ask { text: question(task, &history, region != full, claimed.as_deref()) };
         let (mut after, mut count, mut odd) = (After::Look, 0usize, None::<String>);
-        let answer = w.ask(&shown, &text, &mut |w, line| {
+        let answer = w.ask(&shown, &ask, &mut |w, line| {
             let Some(parsed) = command::parse(line, &view) else { return Ok(true) };
             count += 1;
             let command = match parsed { Ok(c) => c, Err(e) => { odd = Some(e); return Ok(false) } };
@@ -193,5 +196,7 @@ fn question(task: &str, history: &[String], zoomed: bool, claimed: Option<&str>)
     t
 }
 
+#[cfg(test)]
+mod bench;
 #[cfg(test)]
 mod tests;

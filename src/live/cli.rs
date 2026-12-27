@@ -5,7 +5,7 @@ use std::time::Instant;
 use serde_json::{json, Value};
 
 use super::model::Model;
-use super::{command, run, Limits, World};
+use super::{command, run, Ask, Limits, World};
 use crate::config::Config;
 use crate::gate::{EXIT_FAILED, EXIT_USAGE};
 use crate::image::Image;
@@ -32,9 +32,9 @@ impl World for Real {
             Ok(_) => Ok(()),
         }
     }
-    fn ask(&mut self, picture: &Image, text: &str, each: &mut dyn FnMut(&mut Self, &str) -> Result<bool, String>) -> Result<(), String> {
+    fn ask(&mut self, picture: &Image, ask: &Ask, each: &mut dyn FnMut(&mut Self, &str) -> Result<bool, String>) -> Result<(), String> {
         let model = self.model.clone();
-        model.ask(&picture.to_png()?, text, |line| each(self, line))
+        model.ask(&picture.to_png()?, ask, |line| each(self, line))
     }
     fn act(&mut self, actions: &[String]) -> Outcome {
         self.did.extend_from_slice(actions);
@@ -132,7 +132,7 @@ fn attempt(model: &Model, n: usize) -> Result<Try, String> {
     let view = command::View { region: [0, 0, 2560, 1600], across, down };
     let png = picture.to_png()?;
     let (begun, mut out) = (Instant::now(), None);
-    model.ask(&png, &format!("Task: click the {colour} rectangle.\nWhat now?\n"), |line| {
+    model.ask(&png, &Ask { text: format!("Task: click the {colour} rectangle.\nWhat now?\n") }, |line| {
         let at = match command::parse(line, &view) { None => return Ok(true), Some(Ok(command::Command::Do { at, .. })) => at, _ => None };
         out = Some(Try {
             ms: begun.elapsed().as_secs_f64() * 1000.0, said: line.into(),

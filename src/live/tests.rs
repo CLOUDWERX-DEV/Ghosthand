@@ -14,8 +14,8 @@ impl World for Fake {
         Ok(Image { width: 1000, height: 500, rgb: vec![if self.looks == self.moves_at { 200 } else { 10 }; 1000 * 500 * 3] })
     }
     fn settle(&mut self) -> Result<(), String> { Ok(()) }
-    fn ask(&mut self, picture: &Image, text: &str, each: &mut dyn FnMut(&mut Self, &str) -> Result<bool, String>) -> Result<(), String> {
-        self.asked.push(text.into());
+    fn ask(&mut self, picture: &Image, ask: &Ask, each: &mut dyn FnMut(&mut Self, &str) -> Result<bool, String>) -> Result<(), String> {
+        self.asked.push(ask.text.clone());
         self.sizes.push((picture.width, picture.height));
         for line in self.answers.pop_front().ok_or("no more answers")?.lines() { if !each(self, line)? { break } }
         Ok(())
