@@ -73,7 +73,9 @@ impl Context {
             for (_, p) in self.past.iter().skip(self.past.len().saturating_sub(past)) { t += &format!("- {p}\n"); }
         }
         t += "The person says:\n";
+        let last = self.said.len().saturating_sub(1);
         for (i, s) in self.said.iter().enumerate() {
+            if i > 0 && i == last { t += "And now, which counts most. Unless it's about what they said before, that is over:\n"; }
             if i == 0 || i + said > self.said.len() { t += &format!("- {s}\n"); }
         }
         let steps = recent(steps, kept);

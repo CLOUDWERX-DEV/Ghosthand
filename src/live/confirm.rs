@@ -81,8 +81,8 @@ pub fn answer(text: &str) -> Option<bool> {
     let t = t.strip_prefix("um ").or(t.strip_prefix("uh ")).unwrap_or(&t);
     match t {
         "yes" | "yeah" | "yep" | "yup" | "yes please" | "yes do it" | "do it" | "go ahead" | "yes go ahead" | "sure" | "ok" | "okay" | "confirm" | "yes send it" | "send it" | "yes delete it" | "thats right" | "yes thats right" | "yes yes" => Some(true),
-        // "know" is how "no" is often heard
-        "no" | "know" | "nope" | "nah" | "dont" | "dont do it" | "no dont" | "no thanks" | "no no" | "not that" | "leave it" => Some(false),
+        // "know" and "now" are how "no" is often heard. Taken for a no, the worst that happens is that nothing is done
+        "no" | "know" | "now" | "oh no" | "nope" | "nah" | "dont" | "dont do it" | "no dont" | "no thanks" | "no no" | "not that" | "leave it" => Some(false),
         _ => None,
     }
 }
@@ -153,7 +153,7 @@ mod tests {
     #[test]
     fn a_yes_is_only_a_yes_when_that_is_all() {
         for y in ["Yes.", "yeah", "Um, yes", "Do it!", "OK"] { assert_eq!(answer(y), Some(true), "{y}"); }
-        for n in ["No.", "Know.", "nope", "Don't"] { assert_eq!(answer(n), Some(false), "{n}"); }
+        for n in ["No.", "Know.", "Now", "nope", "Don't"] { assert_eq!(answer(n), Some(false), "{n}"); }
         for x in ["yes but not that one", "no, the other one", "yesterday", ""] { assert_eq!(answer(x), None, "{x}"); }
     }
 

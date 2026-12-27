@@ -48,6 +48,9 @@ pub struct Hands {
     /// The last answer had words for the person and nothing else.
     pub only_spoke: bool,
     pub claimed: Option<String>,
+    /// The named action that was just run, and the one that ran but left the screen as it was.
+    ran: Option<String>,
+    unseen: Option<String>,
     zoom: Option<Region>,
     /// Is the keyboard where the model wants it? Not until it clicked something, or a desktop shortcut opened something: before that, whatever
     /// happens to be in front (a chat, a terminal) would get the text, and Return would send it.
@@ -119,7 +122,10 @@ impl Hands {
         let screen = w.look().map_err(|e| (EXIT_FAILED, format!("couldn't look at the screen: {e}")))?;
         if let Some(before) = self.pressed.take() {
             self.aimed = changed(&before, &screen, OPENED);
-            if !self.aimed { self.history.push("(that shortcut opened nothing)".into()); }
+            let ran = self.ran.take().filter(|_| !self.aimed);
+            if ran.is_some() { self.history.push("(it worked, there's just little to see of it)".into()); }
+            else if !self.aimed { self.history.push("(that shortcut opened nothing)".into()); }
+            self.unseen = ran;
         }
         let full = [0, 0, i64::from(screen.width), i64::from(screen.height)];
         let region = self.zoom.take().unwrap_or(full);
@@ -155,6 +161,8 @@ impl Hands {
                 Command::Stuck(t) => { after = After::End(EXIT_FAILED, format!("the model is stuck: {t}")); return Ok(false) }
                 // practising: one answer is all there is to see, because nothing on the screen will change
                 Command::Run { .. } | Command::Do { .. } if w.dry() => { after = After::Done(String::new()); return Ok(count < PER_LOOK) }
+                // it worked the last time and would change nothing now either
+                Command::Run { .. } if self.unseen.as_deref() == Some(line.trim()) => { after = After::Done(String::new()); return Ok(false) }
                 Command::Run { name, args } => {
                     acted = true;
                     match w.confirm(&Command::Run { name: name.clone(), args: args.clone() }) {
@@ -167,7 +175,7 @@ impl Hands {
                         Ok(said) => {
                             self.history.push(if said.is_empty() { line.trim().into() } else { format!("{} -> {said}", line.trim()) });
                             // like a shortcut: the next picture shows whether something opened that can take the keyboard
-                            (self.aimed, self.pressed) = (false, Some(screen.clone()));
+                            (self.aimed, self.pressed, self.ran) = (false, Some(screen.clone()), Some(line.trim().to_string()));
                         }
                         Err(e) => { self.history.push(format!("{} (failed: {e})", line.trim())); return Ok(false) }
                     }
@@ -207,9 +215,10 @@ impl Hands {
                     if let Err(e) = w.allowed() { after = After::End(EXIT_REVOKED, e); return Ok(false) }
                     let o = w.act(&actions);
                     self.touched = true;
+                    (self.ran, self.unseen) = (None, None);
                     match o.code {
                         0 => {
-                            self.history.push(line.trim().to_string());
+                            self.history.push(if asked { format!("{} (they said yes and it's done, so don't do it again)", line.trim()) } else { line.trim().to_string() });
                             if to == Keys::Desktop { (self.aimed, self.pressed) = (false, Some(screen.clone())); }
                             else if at.is_some() {
                                 self.aimed = true;

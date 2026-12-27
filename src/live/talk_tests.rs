@@ -81,7 +81,7 @@ fn a_task_is_done_checked_and_then_only_a_line() {
 fn new_words_come_before_the_next_step() {
     let p = talked(vec![heard(1.0, "Open downloads"), heard(1.75, "No, documents")], &["click Downloads @ 1,1\nclick File @ 2,2\nclick Open @ 3,3", "click Documents @ 4,4", "done", "done"]);
     assert_eq!(p.acted, ["click 1 1", "click 4 2"], "{:?}", p.asked);
-    assert!(p.asked[1].contains("- Open downloads\n- No, documents"));
+    assert!(p.asked[1].contains("- Open downloads\nAnd now, which counts most. Unless it's about what they said before, that is over:\n- No, documents"));
 }
 
 #[test]
@@ -188,4 +188,26 @@ fn practising_says_what_it_would_do_and_does_nothing() {
     go(&mut p);
     let steps = p.told.iter().filter(|t| matches!(t, Told::Step(_))).count();
     assert_eq!((steps, p.acted.len(), p.ran.len(), asks(&p), p.asked.len()), (3, 0, 0, 0, 1));
+}
+
+#[test]
+fn a_named_action_that_changes_nothing_to_see_still_worked() {
+    let p = talked(vec![heard(1.0, "Make it floating")], &["run mode floating", "run mode floating", "run mode floating"]);
+    assert_eq!((p.ran.len(), p.asked.len()), (1, 2), "{:?}", p.told);
+    assert!(p.asked[1].contains("it worked") && !p.asked[1].contains("opened nothing") && !p.told.iter().any(|t| matches!(t, Told::Error(_))));
+    // twice in one answer is meant that way
+    assert_eq!(talked(vec![heard(1.0, "Two to the left")], &["run focus left\nrun focus left", "done", "done"]).ran.len(), 2);
+}
+
+#[test]
+fn what_was_allowed_and_done_is_remembered_as_done() {
+    let p = talked(vec![heard(1.0, "Send it"), heard(3.0, "Yes.")], &["click Send @ 1,1", "done", "done"]);
+    assert_eq!((p.acted.len(), asks(&p)), (1, 1));
+    assert!(p.asked[1].contains("they said yes and it's done"), "{}", p.asked[1]);
+}
+
+#[test]
+fn a_no_heard_as_now_is_a_no() {
+    let p = talked(vec![heard(1.0, "Send it"), heard(3.0, "Now")], &["click Send @ 1,1", "click Send @ 1,1"]);
+    assert!(p.acted.is_empty() && asks(&p) == 1 && p.told.contains(&Told::Error("you said no to that".into())), "{:?}", p.told);
 }

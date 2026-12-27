@@ -153,7 +153,9 @@ impl Live {
     fn warm(&mut self) -> Result<(), String> {
         let (width, _) = self.real.picture();
         let height = width * 5 / 8;
-        self.real.ask(&Image { width, height, rgb: vec![24; (width * height * 3) as usize] }, &Ask { text: "Nothing to do yet. Say only: done".into(), think: false })?;
+        // never the same one twice, or the server answers from its memory and the picture reader stays asleep
+        let shade = (crate::util::now() * 10.0) as u64 as u8;
+        self.real.ask(&Image { width, height, rgb: vec![shade; (width * height * 3) as usize] }, &Ask { text: "Nothing to do yet. Say only: done".into(), think: false })?;
         let begun = std::time::Instant::now();
         let answer = loop {
             match self.real.line() {
