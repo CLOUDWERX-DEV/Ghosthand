@@ -153,6 +153,8 @@ impl Hands {
                 Command::Done(t) => { after = After::Done(t); return Ok(false) }
                 Command::Idle => { after = After::Idle; return Ok(false) }
                 Command::Stuck(t) => { after = After::End(EXIT_FAILED, format!("the model is stuck: {t}")); return Ok(false) }
+                // practising: one answer is all there is to see, because nothing on the screen will change
+                Command::Run { .. } | Command::Do { .. } if w.dry() => { after = After::Done(String::new()); return Ok(count < PER_LOOK) }
                 Command::Run { name, args } => {
                     acted = true;
                     match w.confirm(&Command::Run { name: name.clone(), args: args.clone() }) {

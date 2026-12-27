@@ -9,7 +9,7 @@ use crate::util::which;
 use crate::{geometry, keyboard, layout, screen};
 
 /// The overlay's files, built into the binary so `ghosthand setup` needs nothing else.
-const OVERLAY: [(&str, &str); 9] = [
+const OVERLAY: [(&str, &str); 10] = [
     ("Btn.qml", include_str!("../overlay/Btn.qml")),
     ("Gate.qml", include_str!("../overlay/Gate.qml")),
     ("Overlay.qml", include_str!("../overlay/Overlay.qml")),

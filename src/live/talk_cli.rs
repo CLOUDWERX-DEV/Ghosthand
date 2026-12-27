@@ -1,6 +1,7 @@
 //! `ghosthand live --talk`: a conversation over stdin and stdout, one JSON object a line, for a program that has a microphone.
 //!
-//! In: {"partial": TEXT, "pause": true}, {"heard": TEXT}, {"do": "stop" | "pause" | "resume" | "yes" | "no" | "end"}. The end of stdin is an end too.
+//! In: {"partial": TEXT, "pause": true}, {"heard": TEXT}, {"do": "stop" | "pause" | "resume" | "yes" | "no" | "end"},
+//! {"about": TEXT} (what else is open, for the next question). The end of stdin is an end too.
 //! Out: {"state": ...}, {"say": ...}, {"step": ...}, {"ask": ...}, {"answered": bool}, {"done": ...}, {"ignored": true}, {"error": ...}, {"context": N}
 use std::io::{BufRead, Write};
 use std::path::PathBuf;
@@ -52,6 +53,8 @@ The small ring is your own mouse, and the words beside it are your own.";
 
 /// The most a tip for one app may take.
 const TIP: usize = 1200;
+/// And what else is open.
+const ABOUT: usize = 1000;
 
 fn order(line: &str) -> Option<Order> {
     let v: Value = serde_json::from_str(line).ok()?;
@@ -60,6 +63,9 @@ fn order(line: &str) -> Option<Order> {
     if let Some(t) = text("partial") { return Some(Order::Partial { text: t, pause: v["pause"] == true }) }
     Some(match v["do"].as_str()? { "stop" => Order::Stop, "pause" => Order::Pause, "resume" => Order::Resume, "yes" => Order::Yes, "no" => Order::No, "end" => Order::End, _ => return None })
 }
+
+/// What comes in: an order, or something to know.
+enum In { Order(Order), About(String) }
 
 fn told(t: &Told) -> Value {
     match t {
@@ -102,7 +108,7 @@ fn tip(dir: &std::path::Path, app: &str) -> String {
         .map_or(String::new(), |t| t.trim().chars().take(TIP).collect())
 }
 
-struct Live { real: Real, from: Receiver<Order>, gone: bool, actions: Actions, tips: Option<PathBuf>, hand: Option<crate::hand::Watch>, later: Vec<(&'static str, String)> }
+struct Live { real: Real, from: Receiver<In>, gone: bool, about: String, dry: bool, actions: Actions, tips: Option<PathBuf>, hand: Option<crate::hand::Watch>, later: Vec<(&'static str, String)> }
 
 impl Live {
     fn ring(&mut self, kind: &str, text: &str) { self.real.svc.stream.borrow_mut().words(kind, text); }
@@ -120,6 +126,7 @@ impl World for Live {
     fn hush(&mut self) { self.real.hush(); self.flush(); }
     fn act(&mut self, actions: &[String]) -> Outcome { self.flush(); self.real.act(actions) }
     fn words(&self) -> bool { true }
+    fn dry(&self) -> bool { self.dry }
     fn app(&mut self) -> String { self.real.app() }
     fn allowed(&mut self) -> Result<(), String> { self.real.allowed() }
     fn say(&mut self, line: &str) { Live::out(&json!({"step": line})); }
@@ -136,7 +143,8 @@ impl Voice for Live {
         if self.gone { return None }
         self.real.svc.stream.borrow_mut().here();
         match self.from.recv_timeout(Duration::from_secs_f64(seconds.max(0.0))) {
-            Ok(o) => {
+            Ok(In::About(t)) => { self.about = t; self.order(0.0) }
+            Ok(In::Order(o)) => {
                 if let Order::Partial { text, .. } | Order::Heard(text) = &o { self.ring("heard", text); }
                 Some(o)
             }
@@ -163,6 +171,7 @@ impl Voice for Live {
         let app = w["app"].as_str().unwrap_or("");
         let mut t = format!("In front: {app} \"{}\"\n", cut(w["title"].as_str().unwrap_or(""), 80));
         if let Some(d) = &self.tips { t += &tip(d, app); }
+        if !self.about.is_empty() { if !t.ends_with('\n') { t.push('\n'); } t += &self.about; }
         t
     }
     fn taken(&mut self) -> bool {
@@ -177,7 +186,7 @@ fn fail(code: i32, text: &str) -> i32 { Live::out(&json!({"error": text})); epri
 
 pub fn main(cfg: Config, args: &[String]) -> i32 {
     let mut limits = limits(&cfg);
-    let (mut rules, mut actions, mut tips, mut most, mut mode, mut minutes) = (String::new(), Actions::default(), None, 6000usize, Mode::Risky, 60.0f64);
+    let (mut rules, mut actions, mut tips, mut most, mut mode, mut minutes, mut keep, mut forget, mut dry, mut url, mut name) = (String::new(), Actions::default(), None, 6000usize, Mode::Risky, 60.0f64, 5usize, 600.0f64, false, None::<String>, None::<String>);
     for pair in args.chunks(2) {
         let [flag, value] = pair else { return fail(EXIT_USAGE, &format!("{} needs a value", pair[0])) };
         let number = value.parse::<f64>().ok().filter(|n| *n > 0.0);
@@ -186,6 +195,14 @@ pub fn main(cfg: Config, args: &[String]) -> i32 {
             ("--actions", _) => match Actions::load(value) { Ok(a) => actions = a, Err(e) => return fail(EXIT_USAGE, &e) },
             ("--tips", _) => tips = Some(PathBuf::from(value)),
             ("--confirm", _) => match Mode::parse(value) { Some(m) => mode = m, None => return fail(EXIT_USAGE, "--confirm takes risky, never or changes") },
+            ("--url", _) => url = Some(value.trim_end_matches('/').to_string()),
+            ("--model", _) => name = Some(value.clone()),
+            ("--avoid", _) => limits.avoid = value.split(',').map(|a| a.trim().to_string()).filter(|a| !a.is_empty()).collect(),
+            ("--dry", _) if value == "yes" || value == "no" => dry = value == "yes",
+            ("--remember", _) if value == "0" => keep = 0,
+            ("--remember", Some(n)) => keep = n.min(50.0) as usize,
+            ("--forget", Some(n)) => forget = n,
+            ("--task-minutes", Some(n)) => limits.seconds = n.min(240.0) * 60.0,
             ("--context", Some(n)) => most = n.clamp(1000.0, 200_000.0) as usize,
             ("--steps", Some(n)) => limits.steps = n.min(1000.0) as usize,
             ("--minutes", Some(n)) => minutes = n.min(480.0),
@@ -195,10 +212,11 @@ pub fn main(cfg: Config, args: &[String]) -> i32 {
     // it asks before a risky step here, instead of stopping at one
     limits.careful = false;
     if !cfg.keyboard_enabled() { return fail(EXIT_FAILED, "live mode needs the keyboard, and that is switched off in the config") }
-    let mut model = match Model::find(&cfg) { Ok(m) => m, Err(e) => return fail(EXIT_FAILED, &e) };
+    let mut model = match Model::find_at(&cfg, url) { Ok(m) => m, Err(e) => return fail(EXIT_FAILED, &e) };
+    if let Some(n) = name { model.name = n; }
     let list = actions.list();
     model.rules = format!("{RULES}\n{}{}", if list.is_empty() { String::new() } else { format!("These are faster than clicking, use them when they fit:\n{list}") }, rules.trim());
-    let mut ctx = Context::new(most, tokens(&model.rules) + 40, 5, 600.0);
+    let mut ctx = Context::new(most, tokens(&model.rules) + 40, keep, forget);
 
     let had = crate::sessions::current().is_some_and(|s| s.covers(SCOPE));
     let mut svc = crate::app::services(&cfg);
@@ -209,13 +227,14 @@ pub fn main(cfg: Config, args: &[String]) -> i32 {
     let (to, from) = channel();
     std::thread::spawn(move || {
         for line in std::io::stdin().lock().lines().map_while(Result::ok) {
-            if let Some(o) = order(&line) { if to.send(o).is_err() { return } }
+            let about = || serde_json::from_str::<Value>(&line).ok()?["about"].as_str().map(|t| In::About(t.chars().take(ABOUT).collect()));
+            if let Some(i) = order(&line).map(In::Order).or_else(about) { if to.send(i).is_err() { return } }
         }
     });
     let begun = crate::util::now();
     svc.held = true;
     { let mut s = svc.stream.borrow_mut(); s.begin("Live"); s.quiet(); }
-    let mut live = Live { real: Real { cfg, svc, model, did: Vec::new(), asking: None }, from, gone: false, actions, tips, hand: None, later: Vec::new() };
+    let mut live = Live { real: Real { cfg, svc, model, did: Vec::new(), asking: None }, from, gone: false, about: String::new(), dry, actions, tips, hand: None, later: Vec::new() };
     // the ring starts at the pointer, before anything is done
     if let Ok(i) = (live.real.svc.info)() { if let Ok(Some((x, y))) = crate::hand::find(&i, None) { live.real.svc.stream.borrow_mut().pos(x, y, &i.name); } }
     live.watch();

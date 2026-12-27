@@ -76,9 +76,12 @@ fn pick(list: &str) -> Option<String> {
 
 impl Model {
     /// From the config (`live_url`, `live_model`...), or the first local server that answers.
-    pub fn find(cfg: &Config) -> Result<Model, String> {
+    pub fn find(cfg: &Config) -> Result<Model, String> { Model::find_at(cfg, None) }
+
+    /// The same, at an address that was given.
+    pub fn find_at(cfg: &Config, at: Option<String>) -> Result<Model, String> {
         let key = cfg.string("live_key_env").and_then(|name| std::env::var(name).ok()).filter(|k| !k.is_empty());
-        let wanted = cfg.string("live_url").map(|u| u.trim_end_matches('/').to_string());
+        let wanted = at.or_else(|| cfg.string("live_url").map(|u| u.trim_end_matches('/').to_string()));
         let places: Vec<String> = match &wanted { Some(u) => vec![u.clone()], None => USUAL.iter().map(|u| u.to_string()).collect() };
         let mut why = String::new();
         for url in places {

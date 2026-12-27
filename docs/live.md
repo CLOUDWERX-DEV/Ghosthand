@@ -54,6 +54,10 @@ Out: `{"ready": MODEL}`, `{"state": "listening"}` (or `looking`, `working`, `ask
 - **The context stays small.** A finished task is one line, and gone after ten minutes. Old steps and notes drop out. `--context` sets the limit in tokens (6000).
 - **The words are at the ring**: what it heard, what it's doing, its answer or its question. They're on the screen, so the model sees them too and is told they're its own.
 
+`{"about": TEXT}` tells it what else is open. It goes along with every question until the next one.
+
+`--url` and `--model` choose the model, `--avoid a,b` the apps it doesn't look at, `--remember N` and `--forget SECONDS` how much of the past it keeps, and `--dry yes` is for practising: it says what it would do and does nothing.
+
 `--rules FILE` adds your own words to the rules. `--tips DIR` holds files such as `firefox.md`, and one is read only while that app is in front. `--actions FILE` gives it named actions, which are quicker and surer than clicking:
 
 ```json

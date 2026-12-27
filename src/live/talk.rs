@@ -198,6 +198,7 @@ impl<V: Voice> World for Ears<'_, V> {
         self.over.is_some() || self.news(sure)
     }
     fn words(&self) -> bool { self.v.words() }
+    fn dry(&self) -> bool { self.v.dry() }
     fn confirm(&mut self, c: &Command) -> Verdict {
         let always = matches!(c, Command::Run { name, .. } if self.v.asks(name));
         let (app, title) = (self.v.app(), self.v.title());

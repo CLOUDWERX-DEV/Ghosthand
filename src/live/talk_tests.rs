@@ -6,7 +6,7 @@ use super::context::Context;
 use super::talk::{talk, Order, Told, Voice};
 use super::*;
 
-struct Play { t: f64, orders: VecDeque<(f64, Order)>, answers: VecDeque<&'static str>, lines: VecDeque<String>, asked: Vec<String>, acted: Vec<String>, ran: Vec<String>, told: Vec<Told>, app: &'static str, title: &'static str, hand_at: f64, taken: bool, over_at: f64, ended: bool }
+struct Play { t: f64, orders: VecDeque<(f64, Order)>, answers: VecDeque<&'static str>, lines: VecDeque<String>, asked: Vec<String>, acted: Vec<String>, ran: Vec<String>, told: Vec<Told>, app: &'static str, title: &'static str, hand_at: f64, taken: bool, over_at: f64, ended: bool, dry: bool }
 
 impl World for Play {
     fn look(&mut self) -> Result<Image, String> { self.t += 0.3; Ok(Image { width: 1000, height: 500, rgb: vec![(self.acted.len() * 40 % 250) as u8; 1000 * 500 * 3] }) }
@@ -32,6 +32,7 @@ impl World for Play {
     }
     fn say(&mut self, _: &str) {}
     fn picture(&self) -> (u32, bool) { (500, false) }
+    fn dry(&self) -> bool { self.dry }
     fn run(&mut self, name: &str, args: &[String]) -> Result<String, String> { self.ran.push(format!("{name} {}", args.join(" "))); Ok(String::new()) }
 }
 
@@ -54,7 +55,7 @@ fn heard(t: f64, s: &str) -> (f64, Order) { (t, Order::Heard(s.into())) }
 fn part(t: f64, s: &str, pause: bool) -> (f64, Order) { (t, Order::Partial { text: s.into(), pause }) }
 
 fn play(orders: Vec<(f64, Order)>, answers: &[&'static str]) -> Play {
-    Play { t: 0.0, orders: orders.into(), answers: answers.iter().copied().collect(), lines: VecDeque::new(), asked: vec![], acted: vec![], ran: vec![], told: vec![], app: "nemo", title: "Home", hand_at: f64::MAX, taken: false, over_at: f64::MAX, ended: false }
+    Play { t: 0.0, orders: orders.into(), answers: answers.iter().copied().collect(), lines: VecDeque::new(), asked: vec![], acted: vec![], ran: vec![], told: vec![], app: "nemo", title: "Home", hand_at: f64::MAX, taken: false, over_at: f64::MAX, ended: false, dry: false }
 }
 
 fn go(p: &mut Play) -> Outcome { talk(&Limits { steps: 6, seconds: 60.0, careful: false, avoid: vec!["keepass".into()] }, Mode::Risky, &mut Context::new(6000, 1000, 5, 600.0), p) }
@@ -178,4 +179,13 @@ fn trouble_is_said_and_it_goes_on_listening() {
     p.app = "org.KeePassXC";
     go(&mut p);
     assert!(p.asked.is_empty());
+}
+
+#[test]
+fn practising_says_what_it_would_do_and_does_nothing() {
+    let mut p = play(vec![heard(1.0, "Open downloads and delete them")], &["run workspace 3\nclick Downloads @ 1,1\nclick Delete @ 2,2"]);
+    p.dry = true;
+    go(&mut p);
+    let steps = p.told.iter().filter(|t| matches!(t, Told::Step(_))).count();
+    assert_eq!((steps, p.acted.len(), p.ran.len(), asks(&p), p.asked.len()), (3, 0, 0, 0, 1));
 }
