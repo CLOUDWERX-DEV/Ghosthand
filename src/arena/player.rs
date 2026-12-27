@@ -51,11 +51,14 @@ fn actions(t: &Value, ratio: f64) -> Option<Vec<String>> {
     })
 }
 
-struct Seen { state: Value, turn: u64 }
+/// A page that hasn't said anything for this long may not be in front any more.
+const FRESH: Duration = Duration::from_millis(700);
+
+struct Seen { state: Value, turn: u64, fresh: bool }
 
 fn look(arena: &Arena) -> Option<Seen> {
     let s = arena.script.as_ref()?.lock().ok()?;
-    Some(Seen { state: s.state.clone(), turn: s.turn })
+    Some(Seen { state: s.state.clone(), turn: s.turn, fresh: s.at.is_some_and(|t| t.elapsed() < FRESH) })
 }
 
 fn act(list: &[String]) -> Result<(), i32> {
@@ -98,15 +101,24 @@ fn games(arena: &Arena, info: &Info) -> Result<(), i32> {
                 eprintln!("the page never filled the screen, so nothing was clicked. Put the browser window in front, press F11, and try again.");
                 return Err(EXIT_FAILED);
             }
-            if page["focus"] == true && !fills(page, info) && !pressed && start.elapsed() > Duration::from_secs(3) {
+            if seen.fresh && page["focus"] == true && !fills(page, info) && !pressed && start.elapsed() > Duration::from_secs(3) {
                 pressed = true;
                 act(&["key F11".into()])?;
             }
             idle = Instant::now();
             continue;
         }
+        if s["gone"] == true {
+            eprintln!("another window or tab came in front of the page, so the script stopped.");
+            return Err(EXIT_FAILED);
+        }
+        // between two games the page is quiet for a moment. Nothing is pressed until it speaks again.
+        if !seen.fresh {
+            if idle.elapsed() > Duration::from_secs(5) { eprintln!("the page went quiet, so the script stopped."); return Err(EXIT_FAILED) }
+            continue;
+        }
         if seen.turn == last {
-            if idle.elapsed() > Duration::from_secs(75) { eprintln!("the page stopped answering"); return Err(EXIT_FAILED) }
+            if idle.elapsed() > Duration::from_secs(75) { eprintln!("the page doesn't get any further"); return Err(EXIT_FAILED) }
             // it said nothing new after the last action: that one may have missed, so do it again
             if idle.elapsed() < Duration::from_millis(1500) { continue }
         }

@@ -108,25 +108,27 @@ function next() {
 
 const post = (path, body) => fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 
-// Script player only: what the next right action is, sent when it changes.
-let told = "", telling = false;
+// Script player only: what the next right action is, sent when it changes and a few times a second anyway. The player only acts on a fresh word
+// that this page is in front, so a page that gets covered, and stops talking, stops the player too.
+let told = "", telling = false, spoke = 0;
 function tell(me) {
   if (telling) return;
   const state = JSON.stringify({ game: me.game.id, hits: me.hits, wrong: me.wrong, targets: me.live.targets?.() ?? [], page: view() });
-  if (state === told) return;
-  told = state; telling = true;
+  if (state === told && performance.now() - spoke < 200) return;
+  told = state; telling = true; spoke = performance.now();
   post("/api/state", JSON.parse(state)).catch(() => {}).finally(() => { telling = false; });
 }
+if (script) for (const e of ["blur", "visibilitychange", "pagehide"]) (e === "visibilitychange" ? document : window).addEventListener(e, () => {
+  if (run && !run.over && (e !== "visibilitychange" || document.hidden)) navigator.sendBeacon("/api/state", new Blob([JSON.stringify({ gone: true })], { type: "application/json" }));
+});
 const view = () => ({ width: innerWidth, height: innerHeight, ratio: devicePixelRatio, focus: document.hasFocus() });
 
 // A script waits for the whole screen first, or its clicks would land beside the page.
 function ready() {
   fill(stage, h("div", { class: "page" }, h("h1", {}, "Getting ready"), h("p", { class: "lead" }, "The script needs this page to fill the screen. Press F11 if it doesn't by itself.")));
-  let last = "";
   const wait = setInterval(() => {
-    const full = innerWidth >= screen.width - 1 && innerHeight >= screen.height - 1, now = JSON.stringify([view(), full]);
-    if (now !== last) post("/api/state", { waiting: true, page: view() }).catch(() => {});
-    last = now;
+    const full = innerWidth >= screen.width - 1 && innerHeight >= screen.height - 1;
+    post("/api/state", { waiting: true, page: view() }).catch(() => {});
     if (full && document.hasFocus()) { clearInterval(wait); setTimeout(next, 1200); }
   }, 200);
 }

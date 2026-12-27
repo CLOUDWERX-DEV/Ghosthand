@@ -1,5 +1,6 @@
 //! `ghosthand arena`: small games on a local page that time a hand on a mouse and keyboard, and keep the scores. A person, any agent or the built in
 //! script (`--script`, the hands alone with nothing to think about) can play; the page keeps score, so nobody marks their own work.
+mod browser;
 mod player;
 mod scores;
 mod server;
@@ -61,7 +62,9 @@ pub fn run(args: &[String]) -> i32 {
     let arena = Arc::new(server::Arena { port, scores: scores::file(), script: o.script.then(Mutex::default) });
     let url = address(&o, port);
     println!("{url}");
-    if o.open && Command::new("xdg-open").arg(&url).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().map(|mut c| std::thread::spawn(move || c.wait())).is_err() {
+    // a script gets a clean browser of its own if there is one
+    let own = if o.open && o.script { browser::Window::open(&url).and_then(Result::ok) } else { None };
+    if o.open && own.is_none() && Command::new("xdg-open").arg(&url).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().map(|mut c| std::thread::spawn(move || c.wait())).is_err() {
         eprintln!("open that address in a browser");
     }
     if !o.script {
@@ -71,7 +74,9 @@ pub fn run(args: &[String]) -> i32 {
     }
     let serving = arena.clone();
     std::thread::spawn(move || server::serve(serving, listener));
-    player::play(&arena)
+    let code = player::play(&arena);
+    drop(own);
+    code
 }
 
 #[cfg(test)]

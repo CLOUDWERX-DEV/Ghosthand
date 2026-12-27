@@ -4,7 +4,7 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
 
@@ -37,8 +37,10 @@ pub struct Arena {
 #[derive(Default)]
 pub struct Script {
     pub state: Value,
-    /// Goes up with every state the page sends.
+    /// Goes up with every state that says something new.
     pub turn: u64,
+    /// When the page last said anything.
+    pub at: Option<Instant>,
     pub results: Vec<Value>,
 }
 
@@ -88,8 +90,8 @@ impl Arena {
                 (_, Err(_)) => no(400, "that isn't JSON"),
                 (Some(script), Ok(v)) => {
                     if let Ok(mut s) = script.lock() {
-                        s.state = v;
-                        s.turn += 1;
+                        s.at = Some(Instant::now());
+                        if s.state != v { s.state = v; s.turn += 1; }
                     }
                     answer(200, json!({}))
                 }

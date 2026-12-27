@@ -38,7 +38,7 @@ Start it with `--by` and a game, and tell the agent to play what's on the screen
 
 ## The hands alone
 
-`--script` skips the looking and thinking: the page says where the next right action is and Ghosthand does it. What's left is how fast and how exact the hands are. It asks for a session like everything else, wants the page to fill the screen (it presses F11 once), and stops if the page loses the screen or the keyboard. `Super+Ctrl+Alt+Esc`, or whatever you bound `ghosthand revoke` to, stops it too.
+`--script` skips the looking and thinking: the page says where the next right action is and Ghosthand does it. What's left is how fast and how exact the hands are. It asks for a session like everything else. With Chromium, Chrome, Brave, Edge or Vivaldi installed it plays in a browser window of its own, with an empty profile, and closes it at the end. Otherwise it uses your default browser and presses F11 once. It stops as soon as the page isn't in front, loses the keyboard or goes quiet. `Super+Ctrl+Alt+Esc`, or whatever you bound `ghosthand revoke` to, stops it too.
 
 ## Where the scores go
 
